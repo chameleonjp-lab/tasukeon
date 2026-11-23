@@ -301,7 +301,7 @@ export function createLevelWorld(stage) {
   });
   const hazardStep=stageHazard(scene,hazard,{field,dockRoom});
   const moveProp=props.map((prop,i)=>{
-    const x=props.length===1?.35:mix(-2.93,2.72,i/(props.length-1));
+    const x=field==='dock' ? -2.93 : props.length===1 ? .35 : mix(-2.93,2.72,i/(props.length-1));
     const y=field==='dock'&&x<0 ? dockRoom : highFields.has(field)&&x>1 ? exitY : ground;
     return stageProp(scene,prop,x,y,-1.34-(i%2)*.21);
   });
@@ -327,13 +327,14 @@ export function createLevelWorld(stage) {
       const pace=field==='boat'||field==='rooms'?0:field==='lift'||field==='gondola'?.17:-.36;
       if(companion) firstX=follow(firstX,v.left?-1.71:-2.59,f,4);
       perform(f,{
-        x:companion?firstX:x,y,z,size:.86,action,pace,rideX,rideZ,exitX:destination,exitZ,
+        x:companion?firstX:x,y,z,size:.86,action,pace,rideX,rideZ,
+        exitX:companion?3.59:destination,exitZ:companion?.54:exitZ,
         retreat:field==='boat'||field==='rooms'?null:[-.20,.13],
         step,
       });
       if(companion) {
         teamX=follow(teamX,v.right?1.68:1.01,f,3.8);
-        companion(f,{x:teamX,y:ground,z:-.77,size:.67,exitX:3.27,exitZ:-.52,angle:-.28,
+        companion(f,{x:teamX,y:ground,z:-.93,size:.67,exitX:3.15,exitZ:-1.13,angle:-.28,
           action:'hall',pace:-.21,step:walkProgress(f.run,.32,.97)});
       }
     },

@@ -161,6 +161,7 @@ test('the 45 extra 3D scenes animate continuously through their actual rescue pa
       before=models.map(m=>m.position.clone());
     }
     assert.ok(models.every(m=>m.position.x>3.1),stage.id+' reaches the exit');
+    if(models.length===2) assert.ok(models[0].position.distanceTo(models[1].position)>1);
     assert.ok(Math.abs(arm.rotation.z-angle)>.02);
     world.scene.traverse(o=>{
       assert.ok([...o.position,...o.quaternion,...o.scale].every(Number.isFinite),stage.id+' has a finite figure '+o.name);

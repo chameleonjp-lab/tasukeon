@@ -122,6 +122,6 @@ export const combinedLevels = [
       return [drainAt===null?'上の部屋の水を逃がそう':used<950?'桟橋へ移動中':'下で消して救助艇を出そう',
         `残り ${Math.ceil(Math.max(0,limit-used)/1000)} 秒`,clamp(used/limit)];
     },
-    world:{theme:'harbor',hazard:'water',field:'dock',props:[['sluice','drain'],['boat','boat']]},
+    world:{theme:'harbor',hazard:'water',field:'dock',props:[['sluice','drain']]},
   }),
 ];
