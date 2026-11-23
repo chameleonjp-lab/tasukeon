@@ -7,13 +7,59 @@ function follow(value,target,dt,snap) {
   return snap ? target : mix(value,target,1-Math.exp(-13*dt));
 }
 
-function stand(character,f,{x,y,z=0,size=.80,angle=-.38,distance=0,walking=false,crouch=0,home=false}) {
-  character.root.position.set(x,y-.015*size,z);
-  character.root.rotation.y=angle;
+function movingParticles(parent,name,count,color,radius) {
+  const geometry = new THREE.IcosahedronGeometry(radius,0);
+  const mesh = new THREE.InstancedMesh(geometry,new THREE.MeshBasicMaterial({color}),count);
+  mesh.name = name;
+  mesh.frustumCulled = false;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.userData.ownMaterial = true;
+  parent.add(mesh);
+  const particle = new THREE.Object3D();
+  return (visible,move) => {
+    mesh.visible = visible;
+    if (!visible) return;
+    for (let i=0;i<count;i++) {
+      move(particle,i);
+      particle.updateMatrix();
+      mesh.setMatrixAt(i,particle.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+}
+
+// A step stays on the current platform. Gestures turn toward the threat or device.
+const gestures = {
+  home: t => ({look:-.44, tilt:.14, gesture:.78+.60*Math.sin(t*5.4)}),
+  drain: t => ({look:-.41+.31*Math.sin(t*1.35),tilt:-.28+.29*Math.cos(t*1.9),gesture:.55+.41*Math.sin(t*2.3)}),
+  well: t => ({look:-.25+.30*Math.sin(t*1.35),tilt:.37+.27*Math.sin(t*2.0),gesture:.66+.43*Math.cos(t*2.6)}),
+  depot: t => ({look:-.69+.23*Math.cos(t*1.65),tilt:-.20+.13*Math.sin(t*2.7),gesture:.49+.35*Math.sin(t*2.35)}),
+  hall: t => ({look:-.26-.23*Math.sin(t*1.7),tilt:.45+.19*Math.cos(t*2.5),guard:.49+.33*Math.sin(t*2.2)}),
+  canyon: t => ({look:-.24+.15*Math.sin(t*1.5),tilt:.17*Math.cos(t*2.6),guard:.45+.37*Math.sin(t*3.6)}),
+};
+
+function stand(character,f,{x,y,z=0,size=.80,angle=-.38,distance=0,step=0,crouch=0,action,pace=0}) {
+  const t = f.time;
+  const cycle = t*.23;
+  const turn = cycle%1;
+  const excursion = (1-Math.cos(turn*TAU))*.5;
+  const failure = f.failed ? (f.outcome ?? 0) : 0;
+  const activity = f.reduced ? 0 : (1-ease(f.run*3.2))*(1-ease(failure*2.5));
+  const idleWalk = Math.abs(Math.sin(turn*TAU))*.83*activity;
+  const travel = (2*Math.floor(cycle)+(turn<.5 ? excursion : 2-excursion))*Math.abs(pace);
+  const walk = Math.min(1,Math.sin(Math.PI*step)*3.2);
+  const walkingStride = step>0 ? distance*4.3/size : travel*20/size;
+  const motion = gestures[action](t);
+  const wave = key => (motion[key] ?? 0)*activity*Math.max(.25,1-idleWalk*.6);
+  const recoiling = Math.sin(Math.PI*failure)*.12;
+  character.root.position.set(x+pace*excursion*activity,y-.015*size,z+recoiling);
+  character.root.rotation.y = angle + activity*(-.37*Math.sin(turn*TAU) + .17*Math.sin(t*1.73));
   character.root.scale.setScalar(size);
   character.pose({
-    time:f.time, walk:walking && !f.reduced ? 1 : 0, stride:distance*9/size,
-    danger:f.progress, won:f.won, failed:f.failed, crouch, home,
+    time:t,walk:f.reduced ? 0 : Math.max(walk,idleWalk), stride:walkingStride,
+    danger:f.progress, look:wave('look'),tilt:wave('tilt'),gesture:wave('gesture'),guard:wave('guard'),crouch,
+    response:f.response ?? 0,defeat:ease(failure),
+    celebration:f.won ? ease((f.run-.87)/.13)*(.66+.20*Math.sin(t*5)) : 0,
   });
 }
 
@@ -21,7 +67,7 @@ function home(scene,character) {
   const water=grotto(scene);
   return f=>{
     water(-.86,f.time);
-    stand(character,f,{x:-.30,y:0,z:.24,size:1.10,angle:-.51,home:true});
+    stand(character,f,{x:-.30,y:0,z:.24,size:1.06,angle:-.65,action:'home',pace:.68});
   };
 }
 
@@ -68,16 +114,28 @@ function drain(scene,character) {
       b.ball('#c1ede0',[Math.cos(a)*.37,0,Math.sin(a)*.31],[.128,.065,.105]);
     }
   });
+  const droplets = movingParticles(scene,'water droplets',20,'#b9f4e9',.082);
   return f=>{
     const y=mix(-1.52,.30,f.progress)-f.run*1.34;
     surface(y,f.time);
     cascade.scale.y=1.36-y;
+    cascade.rotation.y=f.time*2.9;
     foam.position.set(-2.48,y+.025,-.72);
-    foam.rotation.y=f.time*.8;
+    foam.rotation.y=f.time*2.3;
+    foam.scale.setScalar(1+.21*Math.sin(f.time*5.2));
+    droplets(true,(drop,i)=>{
+      const t = (f.time*(1.12+i%3*.16)+i*.317)%1;
+      const angle = i*2.4;
+      const splash = i>=12;
+      const spread = splash ? .20+.61*t : .08+.24*t;
+      const height = splash ? y+.72*t*(1-t)*4 : mix(1.33,y,t*t);
+      drop.position.set(-2.48+Math.cos(angle)*spread,height,-.72+Math.sin(angle)*spread);
+      drop.scale.set(1-t*.42,splash ? .90 : 1.65,1-t*.42);
+    });
     const step=ease(f.run);
     open(ease(f.run*2.3));
-    stand(character,f,{x:.83+step*2.43,y:.285,z:.28-step*.32,size:.82,distance:step*2.43,
-      walking:f.run>0 && f.run<.98});
+    stand(character,f,{x:.83+step*2.43,y:.285,z:.28-step*.32,size:.82,distance:step*2.43,action:'drain',pace:.57,
+      step});
   };
 }
 
@@ -104,6 +162,7 @@ function well(scene,character,camera) {
   const open=gate(scene,3.05,1.28,-.37,1.0);
   const surface=liquid(scene,4.79,4.32,-.47,.19,['#306580','#63a9be'],true);
   const platform=group(scene);
+  platform.name='well platform';
   build(platform,b=>{
     for(let i=0;i<7;i++) {
       b.box(i%2?'#b58554':'#c19866',[-.84+i*.28,-.072,.06],[.267,.15,1.04]);
@@ -135,19 +194,23 @@ function well(scene,character,camera) {
     const count=f.game.state.balloons;
     height=follow(height,count,f.dt,f.snap || f.run===1);
     const top=-.47+height*.4375;
+    const swayWeight = (1-ease(f.run*2.5))*(1-ease(f.outcome ?? 0));
+    const bob = .077*Math.sin(f.time*3.8)*swayWeight;
+    const sweep = .105*Math.sin(f.time*2.4)*swayWeight;
     camera.position.y=baseEyeY+height*.40;
     const step=ease((f.run-.20)/.76);
-    platform.position.set(.03,top,.15);
+    platform.position.set(.03+sweep,top+bob,.15);
     for(const [i,balloon] of balloons.entries()){
       const inflation=clamp(height-i);
       balloon.visible=inflation>.01;
       balloon.scale.setScalar(Math.max(.01,inflation));
-      balloon.rotation.z=.041*Math.sin(f.time*1.7+i);
+      balloon.rotation.z=.15*Math.sin(f.time*2.6+i)+.045*Math.sin(f.time*4.2+i);
+      balloon.rotation.x=.10*Math.sin(f.time*2.0+i*.74);
     }
     surface(mix(-1.42,top-.022,f.progress),f.time);
     open(ease(f.run*2));
-    stand(character,f,{x:-.15+step*3.0,y:mix(top,1.28,step),z:.31-step*.45,size:.68,
-      distance:step*3.0,walking:step>0 && step<.99});
+    stand(character,f,{x:-.15+step*3.0+sweep*(1-step),y:mix(top+bob,1.28,step),z:.31-step*.45,size:.68,
+      distance:step*3.0,action:'well',pace:.29,step});
   };
 }
 
@@ -212,9 +275,24 @@ function depot(scene,character) {
     b.ball('#cfcbc0',[0,.41,0],[.27,.13,.25]);
     b.box('#405657',[.03,.35,.271],[.32,.105,.063]);
     for(const x of [-.052,.105]) b.ball('#f6cf62',[x,.359,.309],[.033,.029,.015]);
-    b.rod('#956f49',[-.12,.49,0],[-.145,.65,0],.022);
-    b.ball('#e99a57',[-.145,.65,0],[.056,.056,.056]);
   },enamel);
+  const brush=group(robot,[0,.13,.36]);
+  brush.name='sweeper brush';
+  build(brush,b=>{
+    b.cylinder('#dc9864',[0,0,0],.087,.092,.13);
+    for(let i=0;i<5;i++) {
+      const a=i*TAU/5;
+      b.rod('#f7ca83',[Math.cos(a)*.048,-.04,Math.sin(a)*.048],
+        [Math.cos(a)*.238,-.075,Math.sin(a)*.238],.024);
+    }
+  });
+  const scanner=group(robot,[0,.55,0]);
+  scanner.name='robot scanner';
+  build(scanner,b=>{
+    b.cylinder('#5f7e78',[0,.043,0],.132,.146,.086);
+    b.ball('#70fff1',[.106,.062,0],[.068,.053,.053]);
+    b.rod('#b4f6e0',[.045,.105,0],[.194,.105,0],.021);
+  },luminous);
   let [robotX,robotZ]=trackPoint([0,1]);
   const turns=[0,3,0];
   const previous=turns.slice();
@@ -223,7 +301,12 @@ function depot(scene,character) {
     const [tx,tz]=trackPoint(state.robot);
     robotX=follow(robotX,tx,f.dt,f.snap);
     robotZ=follow(robotZ,tz,f.dt,f.snap);
-    robot.position.set(robotX,.04+Math.sin(f.time*8)*.008,robotZ);
+    const active = state.charged ? 1-ease(f.run*2.5) : 1;
+    robot.position.set(robotX,.04+Math.abs(Math.sin(f.time*7.5))*.043*active,robotZ);
+    robot.rotation.z = Math.sin(f.time*8.2)*.082*active;
+    brush.rotation.y = f.reduced ? 0 : (brush.rotation.y+f.dt*18*active)%TAU;
+    scanner.rotation.y = f.reduced ? 0 : (scanner.rotation.y+f.dt*4.2*active)%TAU;
+    scanner.scale.setScalar(.92+.12*Math.sin(f.time*6)*active);
     signs.forEach((pivot,i)=>{
       if (previous[i]!==state.switches[i]) {
         turns[i]+=(state.switches[i]-previous[i]+4)%4;
@@ -234,7 +317,7 @@ function depot(scene,character) {
     open(f.run);
     const step=ease((f.run-.14)/.80);
     stand(character,f,{x:1.90+step*1.44,y:.045,z:.39-step*.42,size:.61,
-      distance:step*1.44,walking:step>0 && step<.99});
+      distance:step*1.44,action:'depot',pace:.35,step});
   };
 }
 
@@ -275,22 +358,33 @@ function hall(scene,character) {
     b.box('#ce9f56',[0,0,0],[.72,.102,.12]);
     b.box('#f5cd76',[.24,.014,.063],[.14,.17,.062]);
   },enamel);
+  const grit = movingParticles(scene,'falling ceiling dust',19,'#dfc499',.043);
   return f=>{
     const {supports,gap}=f.game.state;
+    const wobble = f.won ? 0 : .022 + .043*Math.abs(f.response ?? 0);
     const heights=halves.map(({slab,post},i)=>{
       const current=gap[i]*.45+.22;
       const secured=mix(current,1.30,ease(f.run*2.2));
       slab.position.y=follow(slab.position.y,secured,f.dt,f.snap);
+      slab.rotation.z = wobble*Math.sin(f.time*7.2+i*.84);
       post.scale.y=follow(post.scale.y,Math.max(.065,supports[i]*.52),f.dt,f.snap);
       return slab.position.y;
+    });
+    grit(!f.won,(rock,i)=>{
+      const side = i%2;
+      const age = (f.time*(.82+i%3*.12)+i*.337)%1;
+      const x = (side===0?-1:1)*( .20+(i*.47)%2.45);
+      rock.position.set(x+.18*Math.sin(age*6+i),mix(heights[side]+.095,.09,age*age),1.01+(i%4)*.095);
+      rock.rotation.set(age*4+i,age*6,age*5);
+      rock.scale.setScalar((.55+(i%4)*.24)*(1-age*.54)*(1+Math.abs(f.response ?? 0)));
     });
     latch.position.y=heights[1]+.13;
     latch.position.x=mix(.40,.04,ease(f.run*3));
     open(ease(f.run*2));
     const step=ease((f.run-.16)/.82);
     const crouch=clamp((1.70-Math.min(...heights))/.48);
-    stand(character,f,{x:-.48+step*4.12,y:.015,z:f.failed?1.27:.27-step*.19,size:.68,distance:step*4.12,
-      walking:step>0 && step<.99,crouch});
+    stand(character,f,{x:-.48+step*4.12,y:.015,z:.27-step*.19 + (f.failed ? ease(f.outcome ?? 0) : 0),size:.68,distance:step*4.12,action:'hall',pace:.57,
+      step,crouch});
   };
 }
 
@@ -350,41 +444,48 @@ function canyon(scene,character) {
     },luminous);
     licks.push(base);
   }
-  const embers=group(scene);
-  const emberGeometry=new THREE.OctahedronGeometry(.038);
-  const sparks=new THREE.InstancedMesh(emberGeometry,new THREE.MeshBasicMaterial({color:'#ffce72'}),20);
-  sparks.frustumCulled=false;
-  sparks.userData.ownMaterial=true;
-  embers.add(sparks);
-  const spark=new THREE.Object3D();
+  const sparks = movingParticles(scene,'embers',24,'#ffce72',.05);
+  const vapor = movingParticles(scene,'extinguishing vapor',12,'#c4ece5',.14);
+  let lastValves = 0, cooledAt = -Infinity;
   return f=>{
     const count=f.game.state.valves;
     wheels.forEach((wheel,i)=>{
       wheel.rotation.z=follow(wheel.rotation.z,i<count?Math.PI*.80:0,f.dt,f.snap);
     });
+    if (count===2 && lastValves<2 && !f.snap) cooledAt=f.time;
+    lastValves=count;
     const burn=count<2;
-    flames.visible=embers.visible=burn;
+    flames.visible=burn;
     if (burn) {
       licks.forEach((lick,i)=>{
-        lick.scale.y=(1.28+f.progress*1.19)*(1+.11*Math.sin(f.time*6+i));
-        lick.rotation.z=.14*Math.sin(f.time*3.1+i);
+        const flicker = Math.sin(f.time*7.4+i*1.6);
+        const reach = Math.sin(f.time*4.2+i);
+        lick.scale.y=(1.39+f.progress*1.10)*(1+.23*flicker+.13*reach);
+        lick.scale.x=1+.20*reach;
+        lick.rotation.z=.26*Math.sin(f.time*4.5+i);
+        lick.position.x=Math.cos(i*2.4)*.60+.15*reach;
       });
-      for(let i=0;i<sparks.count;i++){
-        const phase=(f.time*.47+i*.137)%1;
-        spark.position.set(Math.sin(i*3.6+phase*2)*(.47+.61*phase),-1.03+phase*(2.2+f.progress),
-          -.15+Math.cos(i*2.3)*.45);
-        spark.scale.setScalar(.48+Math.sin(phase*Math.PI)*.65);
-        spark.updateMatrix();
-        sparks.setMatrixAt(i,spark.matrix);
-      }
-      sparks.instanceMatrix.needsUpdate=true;
     }
+    sparks(burn,(spark,i)=>{
+      const phase=(f.time*(.51+i%3*.11)+i*.137)%1;
+      spark.position.set(Math.sin(i*3.6+phase*3)*(.47+.73*phase),-1.03+phase*(2.3+f.progress),
+        -.15+Math.cos(i*2.3)*.45);
+      spark.rotation.z=phase*6+i;
+      spark.scale.setScalar(.32+Math.sin(phase*Math.PI)*.77);
+    });
+    const cooling = f.time-cooledAt;
+    vapor(!f.reduced && cooling<1.1,(puff,i)=>{
+      const age=clamp(cooling/1.1);
+      const angle=i*2.4;
+      puff.position.set(Math.sin(angle)*(.35+age*.71),-1.12+age*(1.48+i%4*.14),Math.cos(angle)*(.25+age*.24));
+      puff.scale.setScalar((1-age)*(.31+.63*Math.sin(age*Math.PI*.86))*(.7+i%3*.28));
+    });
     lava(-1.52,f.time);
-    bridge.rotation.z=mix(1.31,0,ease(f.run/.35));
+    bridge.rotation.z=mix(1.31+(burn ? .037*Math.sin(f.time*3.7) : 0),0,ease(f.run/.35));
     open(ease(f.run*1.7));
     const step=ease((f.run-.35)/.65);
-    stand(character,f,{x:-2.16+step*5.16,y:.22,z:.13-step*.15,size:.76,distance:step*5.16,
-      walking:step>0 && step<.99});
+    stand(character,f,{x:-2.16+step*5.16,y:.22,z:.13-step*.15,size:.76,distance:step*5.16,action:'canyon',pace:-.65,
+      step});
   };
 }
 
@@ -407,7 +508,8 @@ export function createWorld(id) {
   camera.lookAt(...layout.target);
   const animate=layout.build(scene,character,camera);
   return {
-    scene,camera,animate,
+    scene,camera,
+    animate(frame) { animate(frame.reduced ? {...frame,time:0,response:0} : frame); },
     resize(aspect) {
       const height=Math.max(layout.height,layout.width/aspect);
       camera.top=height/2;

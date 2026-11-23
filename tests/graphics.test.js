@@ -100,6 +100,63 @@ test('all five scenes respond to the actual state and model a route to the exit'
   }
 });
 
+test('waiting before the first hand animates the chameleon and one device in every stage',() => {
+  const props = {
+    '01': 'water droplets', '12': 'well platform', '25': 'sweeper brush',
+    '31': 'falling ceiling dust', '42': 'embers',
+  };
+  const transform = object => {
+    if (object.isInstancedMesh) {
+      object.getMatrixAt(0,matrix);
+      return matrix.toArray();
+    }
+    return [...object.position.toArray(),...object.rotation.toArray()];
+  };
+  for (const [id,name] of Object.entries(props)) {
+    const game = makeGame(id);
+    const world = createWorld(id);
+    const actor = world.scene.getObjectByName('chameleon');
+    const arm = actor.getObjectByName('left arm');
+    const prop = world.scene.getObjectByName(name);
+    world.animate(pose(game));
+    const before = {x:actor.position.x,arm:arm.rotation.z,device:transform(prop)};
+    world.animate(pose(game,{time:1.21}));
+    assert.ok(Math.abs(actor.position.x-before.x)>.15,id+' has a visible step');
+    assert.notDeepEqual(transform(prop),before.device,id+' device responds to time');
+    const armAngles = [before.arm,arm.rotation.z];
+    for (const time of [.31,.61,.92,1.53]) {
+      world.animate(pose(game,{time}));
+      armAngles.push(arm.rotation.z);
+    }
+    assert.ok(Math.max(...armAngles)-Math.min(...armAngles)>.24,id+' has a visible gesture');
+    assert.equal(game.phase,'ready');
+    assert.equal(game.turn,0);
+    assert.equal(game.elapsed,0);
+    world.animate(pose(game,{reduced:true}));
+    const quiet = [transform(actor),transform(arm),transform(prop)];
+    world.animate(pose(game,{time:1.21,reduced:true,response:1}));
+    assert.deepEqual([transform(actor),transform(arm),transform(prop)],quiet,id+' respects reduced motion');
+    disposeScene(world.scene);
+  }
+});
+
+test('positive and missed hands have distinct poses, and a failed rescue settles into a crouch',() => {
+  const game = makeGame('31');
+  const world = createWorld('31');
+  const arm = world.scene.getObjectByName('left arm');
+  const torso = world.scene.getObjectByName('torso');
+  world.animate(pose(game,{time:.8,response:1}));
+  const cheers = arm.rotation.z;
+  world.animate(pose(game,{time:.8,response:-.55}));
+  assert.ok(cheers>arm.rotation.z+.30);
+  world.animate(pose(game,{time:.8,failed:true,outcome:.2}));
+  const early = torso.position.y;
+  world.animate(pose(game,{time:.8,failed:true,outcome:1}));
+  assert.ok(torso.position.y<early-.13);
+  assert.equal(game.phase,'ready');
+  disposeScene(world.scene);
+});
+
 test('3D pieces align to touch cells on both sides of the gutter, including after a drag',() => {
   const game = makeGame('42');
   const board = createPuzzleBoard(game);

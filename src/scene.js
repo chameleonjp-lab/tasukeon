@@ -16,7 +16,8 @@ export function createPresentation({cover,layout,stageArea,boardArea,motion,avai
   let renderer, world, board, host, game;
   let mode = 'off', lost = false, pendingLayout = true, dirty = true;
   let views = [], lastDraw = null, visualTime = 0, homeFrame = 0;
-  let progress = 0, run = 0, initial = true, finalPose = false;
+  let progress = 0, outcome = 0, initial = true, lastPhase;
+  let response = {at:0,strength:0};
 
   function configure() {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,1.5));
@@ -65,11 +66,19 @@ export function createPresentation({cover,layout,stageArea,boardArea,motion,avai
     if (!world || !renderer || lost || document.hidden) return;
     if (!force && !dirty && !pendingLayout && lastDraw !== null && now-lastDraw < 1000/30) return;
     if (pendingLayout && !refreshLayout()) return;
-    const dt = lastDraw === null || game?.phase === 'paused' ? 0 : Math.min(.10,Math.max(0,(now-lastDraw)/1000));
+    const phase = game?.phase ?? 'home';
+    const stopped = lastDraw === null || phase === 'paused' || lastPhase === 'paused';
+    const dt = stopped ? 0 : Math.min(.10,Math.max(0,(now-lastDraw)/1000));
     lastDraw = now;
-    if (!motion.matches && (mode === 'home' || ['playing','result'].includes(game?.phase))) visualTime += dt;
-    world.animate({game,progress,run,time:visualTime,dt,snap:initial || motion.matches || finalPose,
-      reduced:motion.matches,won:!!game?.result?.won,failed:!!game?.result && !game.result.won});
+    lastPhase = phase;
+    const reduced = motion.matches;
+    if (!reduced) visualTime += dt;
+    const won = game?.result?.won === true;
+    const timeSinceHand = visualTime-response.at;
+    const hit = Math.min(1,timeSinceHand/.14)*Math.max(0,1-timeSinceHand/.83);
+    world.animate({game,progress,outcome,run:won ? outcome : 0,time:visualTime,dt,
+      snap:initial || reduced || outcome === 1,reduced,won,failed:game?.result?.won === false,
+      response:reduced ? 0 : hit*response.strength});
     initial = false;
     board?.animate(visualTime);
     renderer.setScissorTest(true);
@@ -125,10 +134,13 @@ export function createPresentation({cover,layout,stageArea,boardArea,motion,avai
     mode = game ? 'stage' : 'home';
     host = game ? layout : cover;
     host.prepend(canvas);
-    if (!restore) progress = run = visualTime = 0;
+    if (!restore) {
+      progress = outcome = visualTime = 0;
+      response = {at:0,strength:0};
+    }
     lastDraw = null;
     initial = dirty = pendingLayout = true;
-    if (!restore) finalPose = false;
+    lastPhase = undefined;
     const ok = setup();
     if (ok) {
       world = createWorld(game ? game.stage.id : 'home');
@@ -168,7 +180,7 @@ export function createPresentation({cover,layout,stageArea,boardArea,motion,avai
   motion.addEventListener('change',visibility);
 
   return {
-    home:() => mount(null),stage:mount,hide:leave,
+    home:() => mount(null),stage:mount,hide:leave,resumeHome:visibility,
     retry() {
       if (mode === 'off') return;
       if (lost) {
@@ -183,20 +195,21 @@ export function createPresentation({cover,layout,stageArea,boardArea,motion,avai
       mount(game,true);
     },
     layoutChanged,
-    drawGame(value,now,escape,settled) {
+    drawGame(value,now,resultProgress) {
       if (mode !== 'stage') return;
-      const complete = settled && !finalPose;
+      const complete = resultProgress === 1 && outcome < 1;
       progress = value;
-      run = escape;
-      finalPose = settled;
+      outcome = resultProgress;
       draw(now,complete);
     },
     syncBoard(cursor) {
       board?.sync(cursor);
       dirty = true;
     },
-    burst(groups) {
-      if (!motion.matches) board?.burst(groups,visualTime);
+    react(groups,count) {
+      if (motion.matches) return;
+      response = {at:visualTime,strength:count ? 1 : -.55};
+      if (count) board?.burst(groups,visualTime);
       dirty = true;
     },
   };

@@ -71,6 +71,7 @@ function makeEye(head, side) {
 
 function makeHead(torso) {
   const head = group(torso, [.105, .79, 0]);
+  head.name = 'head';
   build(head, b => {
     b.add(sculptedHead, skin);
     b.tube(gold, [[-.55,.32,0],[-.53,.7,0],[-.44,.785,0],[-.26,.65,0],[-.08,.50,0],[.13,.4,0]],
@@ -115,6 +116,7 @@ function makeTail(torso) {
 
 function makeArm(torso, side) {
   const arm = group(torso, [.065,.48,side*.252]);
+  arm.name = side > 0 ? 'left arm' : 'right arm';
   build(arm,b=>{
     b.rod(leaf,[0,0,0],[-.075,-.245,side*.09],.115,.087);
     b.ball(leaf,[-.075,-.245,side*.09],[.09,.09,.09]);
@@ -157,6 +159,7 @@ export function createChameleon(parent) {
   const root = group(parent);
   root.name = 'chameleon';
   const torso = group(root,[0,.81,0]);
+  torso.name = 'torso';
   build(torso,b=>{
     b.ball(leaf,[-.049,.24,0],[.325,.525,.258],[0,0,-.16],true);
     b.ball(lightSkin,[.108,.235,.008],[.225,.422,.227],[0,0,-.16],true);
@@ -187,32 +190,47 @@ export function createChameleon(parent) {
   const arms=[-1,1].map(side=>makeArm(torso,side));
   return {
     root,
-    pose({time=0, walk=0, stride=0, danger=0, won=false, failed=false, home=false, crouch=0}) {
-      const breathing = Math.sin(time*2.3);
-      const fear = failed ? 1 : danger*.42;
-      torso.position.y=.81+.016*breathing + .036*walk*Math.cos(stride*2)-crouch*.33;
-      torso.rotation.z = .045*breathing - walk*.09 + fear*.05 - crouch*.50;
-      head.rotation.z = .033*Math.sin(time*1.7)+.075*fear+(won?.075:0);
-      head.rotation.y = home ? -.16+.15*Math.sin(time*.7) : -.10+.05*Math.sin(time);
-      tail.rotation.z = .063*Math.sin(time*2.1)+walk*.12*Math.cos(stride);
-      tail.rotation.y = .105*Math.sin(time*1.3);
+    pose({time=0, walk=0, stride=0, danger=0, look=0, tilt=0, gesture=0, guard=0, crouch=0,
+      response=0, celebration=0, defeat=0}) {
+      const breath = Math.sin(time*2.7);
+      const flinch = Math.max(0,-response);
+      const cheers = Math.max(0,response)*.50 + celebration;
+      const recoil = Math.sin(defeat*Math.PI);
+      const fear = danger*.50 + flinch*.37;
+      const duck = clamp(crouch + defeat*.66 + flinch*.25);
+      torso.position.y = .81+.040*breath + .052*walk*Math.cos(stride*2)-duck*.33 + .12*cheers;
+      torso.rotation.z = .075*breath - walk*.14 + fear*.16 - duck*.48 + recoil*.22;
+      torso.rotation.y = -.14*Math.sin(time*1.76)*(1-walk);
+      head.rotation.z = tilt + .083*Math.sin(time*2.0) + fear*.16 + cheers*.28 - defeat*.29;
+      head.rotation.y = -.16 + look + .17*Math.sin(time*1.45);
+      head.rotation.x = .10*Math.sin(time*1.9) + recoil*.14;
+      tail.rotation.z = .21*Math.sin(time*3.0) + walk*.19*Math.cos(stride) + cheers*.18 - defeat*.26;
+      tail.rotation.y = .28*Math.sin(time*1.65) + .20*recoil;
       for (const {turret,lid,side} of eyes) {
-        turret.rotation.y = (side>0?.54:Math.PI-.54)+.095*Math.sin(time*.91+side*.4);
-        const blink = clamp((time%4.8-4.5)/.075);
-        const reopen = clamp((time%4.8-4.575)/.10);
-        lid.scale.y=1-.91*(ease(blink)-ease(reopen));
+        turret.rotation.y = (side>0?.54:Math.PI-.54)+.23*Math.sin(time*1.8+side*.9);
+        const blink = clamp((time%3.7-3.39)/.07);
+        const reopen = clamp((time%3.7-3.46)/.13);
+        lid.scale.y = Math.max(.08,1-.90*(ease(blink)-ease(reopen))-.32*defeat);
       }
       for (let i=0;i<2;i++) {
-        const phase=stride+i*Math.PI;
-        const {leg,shin,foot}=legs[i];
-        const swing=Math.sin(phase);
-        leg.rotation.z = walk*.50*swing - crouch*.55;
-        shin.rotation.z = walk*.42*Math.max(0,-Math.cos(phase)) + crouch*.95;
-        foot.rotation.z = -leg.rotation.z-shin.rotation.z+walk*.17*swing;
-        leg.position.y=.71-.15*crouch;
-        arms[i].rotation.z = -walk*.61*swing + fear*.52 + (home && i===1 ? .54+.12*breathing : .10) +
-          (won ? .59 : 0);
-        arms[i].rotation.x=(i===0?1:-1)*(.06+.06*Math.sin(time*1.6));
+        const phase = stride+i*Math.PI;
+        const {leg,shin,foot} = legs[i];
+        const swing = Math.sin(phase);
+        const nearArm = i===1 ? gesture : -gesture*.21;
+        leg.rotation.z = walk*.60*swing - duck*.55;
+        shin.rotation.z = walk*.57*Math.max(0,-Math.cos(phase)) + duck*.95;
+        const thighAngle = leg.rotation.z;
+        const shinAngle = thighAngle + shin.rotation.z;
+        const toeAngle = walk*.18*swing;
+        foot.rotation.z = toeAngle-shinAngle;
+        // Calibrate against the ankle chain and the front of the sole so a planted foot stays on the floor.
+        const ankleHeight = .10*Math.sin(thighAngle)-.30*Math.cos(thighAngle)
+          -.09*Math.sin(shinAngle)-.286*Math.cos(shinAngle);
+        const soleHeight = .157*Math.sin(toeAngle)-.108*Math.cos(toeAngle);
+        const lift = .14*walk*Math.max(0,-Math.cos(phase));
+        leg.position.y = .013-ankleHeight-soleHeight+lift;
+        arms[i].rotation.z = -walk*.70*swing + nearArm + guard + fear*.74 + cheers*1.49 + recoil*.38;
+        arms[i].rotation.x = (i===0?1:-1)*(.12+.14*Math.sin(time*2.1)+guard*.48+cheers*.34);
       }
     },
   };
