@@ -1,0 +1,101 @@
+import { clearGroups, cloneCells, createBoards, hasAdjacentPair, pieceAt, refill, sameCell, swap } from './board.js';
+import { traceCells } from './input.js';
+
+export class Session {
+  constructor(stage) {
+    this.stage = stage;
+    this.state = stage.initial();
+    this.boards = createBoards(stage.boards);
+    this.width = Math.max(...this.boards.map(board => board.x + board.width));
+    this.height = Math.max(...this.boards.map(board => board.height));
+    this.phase = 'ready';
+    this.turn = 0;
+    this.elapsed = 0;
+    this.startedAt = null;
+    this.drag = null;
+    this.result = null;
+  }
+
+  start(now) {
+    if (this.phase !== 'ready' && this.phase !== 'paused') return;
+    this.startedAt = now;
+    this.phase = 'playing';
+  }
+
+  pause(now) {
+    if (this.phase !== 'playing') return;
+    this.tick(now);
+    if (this.phase !== 'playing') return;
+    this.cancel();
+    this.startedAt = null;
+    this.phase = 'paused';
+  }
+
+  tick(now) {
+    if (this.phase !== 'playing' || !this.stage.limit || this.stage.clockStopped?.(this)) return;
+    this.elapsed += Math.max(0, now - this.startedAt);
+    this.startedAt = now;
+    if (this.elapsed >= this.stage.limit) this.end({ won: false, reason: this.stage.deadline });
+  }
+
+  end(result) {
+    if (this.phase !== 'playing') return;
+    this.cancel();
+    this.result = result;
+    this.phase = 'result';
+  }
+
+  begin(point) {
+    if (this.phase !== 'playing' || this.drag || !Number.isFinite(point.x + point.y)) return false;
+    const cell = { x: Math.floor(point.x), y: Math.floor(point.y) };
+    const boardIndex = pieceAt(this.boards, cell.x, cell.y);
+    if (boardIndex < 0) return false;
+    this.drag = { boardIndex, cell, point, blocked: false, moves: 0, cells: cloneCells(this.boards) };
+    return true;
+  }
+
+  move(point) {
+    const drag = this.drag;
+    if (!drag || !Number.isFinite(point.x + point.y)) return;
+    const board = this.boards[drag.boardIndex];
+    traceCells(drag.point, point, next => {
+      if (drag.blocked) {
+        if (sameCell(next, drag.cell)) drag.blocked = false;
+        return true;
+      }
+      if (pieceAt(this.boards, next.x, next.y) !== drag.boardIndex) {
+        drag.blocked = true;
+        return true;
+      }
+      swap(drag.cells[drag.boardIndex], drag.cell, next, board.x);
+      drag.cell = next;
+      drag.moves++;
+      return true;
+    });
+    drag.point = point;
+  }
+
+  cancel() {
+    this.drag = null;
+  }
+
+  commit(now) {
+    this.tick(now);
+    const drag = this.drag;
+    this.cancel();
+    if (this.phase !== 'playing' || !drag?.moves) return null;
+    const groups = drag.cells.map(clearGroups);
+    for (const [i, board] of this.boards.entries()) {
+      board.cells = drag.cells[i];
+      for (const { x, y } of groups[i]) board.cells[y][x] = '.';
+      if (groups[i].length) refill(board);
+    }
+    this.turn++;
+    this.stage.clear(this, groups);
+    if (!this.result) this.stage.advance?.(this);
+    if (!this.result && !this.boards.some(hasAdjacentPair)) {
+      this.end({ won: false, reason: '動かせる場所がありません。' });
+    }
+    return groups;
+  }
+}
