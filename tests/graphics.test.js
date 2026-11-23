@@ -13,19 +13,29 @@ const pose = (game,changes={}) => ({game,progress:0,time:0,dt:1/30,snap:true,
 const matrix = new THREE.Matrix4();
 const center = new THREE.Vector3();
 
-test('chameleon has a solid body, a curled tail, two looking eyes and opposing strides',() => {
+test('the chameleon keeps its planted foot still as its body walks and alternates feet',() => {
   const scene = new THREE.Scene();
   const model = createChameleon(scene);
-  model.pose({time:1,walk:1,stride:Math.PI/2});
-  const left = model.root.getObjectByName('left leg'), right = model.root.getObjectByName('right leg');
-  assert.ok(left.rotation.z * right.rotation.z < -.22);
-  const previous = left.rotation.z;
-  model.pose({time:1.1,walk:1,stride:Math.PI*1.5});
-  assert.ok(left.rotation.z * previous < -.22);
+  const left = model.root.getObjectByName('left foot'), right = model.root.getObjectByName('right foot');
+  const foot = object => object.getWorldPosition(new THREE.Vector3());
+  const angle = -.41;
+  model.root.rotation.y = angle;
+  function walk(x) {
+    model.root.position.x = x;
+    model.pose({time:1,walk:1,stride:x,directionX:Math.cos(angle),directionZ:Math.sin(angle)});
+  }
+  walk(.045);
+  const planted = foot(left);
+  assert.ok(foot(right).y>planted.y+.08);
+  walk(.19);
+  assert.ok(foot(left).distanceTo(planted)<.001,'the planted sole holds its world position even with the body turned');
+  walk(.47);
+  assert.ok(foot(left).y>foot(right).y+.07);
+
   const eye = model.root.getObjectByName('left eye');
-  const angle = eye.rotation.y;
+  const angleBefore = eye.rotation.y;
   model.pose({time:2.5});
-  assert.notEqual(eye.rotation.y,angle);
+  assert.notEqual(eye.rotation.y,angleBefore);
   assert.notEqual(eye.rotation.y,model.root.getObjectByName('right eye').rotation.y);
   for (const part of [model.root,model.root.getObjectByName('curled tail'),eye]) {
     const size = new THREE.Box3().setFromObject(part).getSize(new THREE.Vector3());
@@ -88,7 +98,7 @@ test('all five scenes respond to the actual state and model a route to the exit'
       world.animate(pose(game));
       assert.equal(get('flames').visible,false);
       assert.equal(bridge.rotation.z,angle);
-      world.animate(pose(game,{won:true,run:.35}));
+      world.animate(pose(game,{won:true,run:.29}));
       assert.equal(bridge.rotation.z,0);
       assert.equal(model.position.x,x,'feet move only after the bridge is horizontal');
     }
@@ -138,6 +148,58 @@ test('waiting before the first hand animates the chameleon and one device in eve
     assert.deepEqual([transform(actor),transform(arm),transform(prop)],quiet,id+' respects reduced motion');
     disposeScene(world.scene);
   }
+});
+
+test('walking starts from the visible location and completes each route without a position jump',() => {
+  const dt = 1/30;
+  for (const stage of stages) {
+    const game = makeGame(stage.id);
+    const world = createWorld(stage.id);
+    const actor = world.scene.getObjectByName('chameleon');
+    if (stage.id==='12') game.state.balloons=4;
+    if (stage.id==='42') game.state.valves=2;
+    let time = .85;
+    world.animate(pose(game,{time}));
+    const start = actor.position.clone();
+    const heading = actor.rotation.y;
+    world.animate(pose(game,{time:time+dt,won:true,run:0,dt}));
+    assert.ok(actor.position.distanceTo(start)<.025,stage.id+' keeps its visible starting place');
+    assert.ok(Math.abs(actor.rotation.y-heading)<.035,stage.id+' keeps its initial facing');
+    const frames = 154;
+    for (let i=1;i<=frames;i++) {
+      const previous = actor.position.clone();
+      time += dt;
+      world.animate(pose(game,{time,won:true,run:i/frames,dt,snap:false}));
+      assert.ok(actor.position.distanceTo(previous)<.105,stage.id+' follows the route in small steps');
+    }
+    assert.ok(actor.position.x>start.x+1);
+    const settled = actor.position.clone();
+    const arm = actor.getObjectByName('left arm').rotation.z;
+    world.animate(pose(game,{time:time+.25,won:true,run:1}));
+    assert.ok(actor.position.distanceTo(settled)<.001);
+    assert.notEqual(actor.getObjectByName('left arm').rotation.z,arm,'reacts after reaching the exit');
+    disposeScene(world.scene);
+  }
+});
+
+test('the chameleon follows the held tile with its head and eases back on release',() => {
+  const game = makeGame('25');
+  const world = createWorld('25');
+  const head = world.scene.getObjectByName('head');
+  const angle = cell => {
+    game.drag = cell ? {cell} : null;
+    for (let i=0;i<20;i++) world.animate(pose(game,{time:.35,snap:false}));
+    return head.rotation.y;
+  };
+  const before = angle(null);
+  const left = angle({x:0,y:3});
+  assert.ok(angle({x:5,y:3})>left+.4);
+  game.drag = null;
+  const heldAngle = head.rotation.y;
+  world.animate(pose(game,{time:.35,snap:false}));
+  assert.ok(Math.abs(head.rotation.y-heldAngle)<.18);
+  assert.ok(Math.abs(angle(null)-before)<.002);
+  disposeScene(world.scene);
 });
 
 test('positive and missed hands have distinct poses, and a failed rescue settles into a crouch',() => {
