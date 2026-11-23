@@ -1,5 +1,5 @@
 import { hasWaterPath } from '../board.js';
-import { area, at, byColumn, byRow, clamp, either, finish, makeStage, puzzle, sequence } from './rules.js';
+import { area, at, byColumn, clamp, either, finish, makeStage, puzzle, sequence } from './rules.js';
 
 export const combinedLevels = [
   sequence({
@@ -19,11 +19,11 @@ export const combinedLevels = [
   }),
   sequence({
     id:'44',title:'流れを利用して救命輪を届ける',place:'流木が流れる分岐川',limit:42_000,
-    desc:'右で仕切りを動かし、流木へ届く向きにする。次の手で左から救命輪を落とそう。',
-    boards:[puzzle(4444,3,4),puzzle(4445,3,4,{x:4})],labels:['上流・輪','下流・仕切り'],
-    controls:[area('ring','左の救命輪',0),area('fork','右の仕切り',1)],
-    steps:['fork','ring'],win:'流れに乗った輪が流木に届き、岸に上がれた！',
-    world:{theme:'canal',hazard:'wave',field:'boat',props:[['ring','ring'],['fork','fork'],['crate']]},
+    desc:'右で仕切りを動かしてから、左で救命輪を流す。右の「綱」で輪を岸へ引き寄せよう。',
+    boards:[puzzle(4444,3,4),puzzle(4445,3,4,{x:4})],labels:['上流・輪','下流・仕切りと綱'],
+    controls:[area('ring','左の救命輪',0),area('fork','右の仕切り',1),at('rope','綱',1,2,1)],
+    steps:['fork','ring','rope'],win:'救命輪が流木に届き、綱を引いて岸に上がれた！',
+    world:{theme:'canal',hazard:'wave',field:'boat',props:[['ring','ring'],['fork','fork'],['rope','rope']]},
   }),
   sequence({
     id:'45',title:'2部屋の水を移してから抜く',place:'連絡窓のある二つの水槽',turns:11,
@@ -89,18 +89,19 @@ export const combinedLevels = [
   }),
   makeStage({
     id:'50',title:'上で水を流し、下で救助艇を出す',place:'水のたまる部屋と桟橋',limit:76_000,labels:['上4段・排水／下3段・救助艇'],
-    desc:'上4段の「入」と「出」をつなごう。桟橋へ移ってから、下3段でピースを消して艇を出す。',
+    desc:'上4段の「入」と「出」をつなごう。桟橋に着いたら、下の「綱」で係留を解き、次に「進」で艇を出す。',
     boards:[{x:0,rows:['.#EDF','AADEF','#FADD','#.CBA','CDEAB','DEFBC','ABFCA'],
       feed:'DFBCEAEBAFCDAEBBCFADCDABEFAC',regions:Array.from({length:7},(_,y)=>Array(5).fill(y<4?null:'boat'))}],
-    waters:[{key:'drain',from:[0,0],to:[1,3]}],controls:[area('boat','下の救助艇',0,byRow(4,6))],
+    waters:[{key:'drain',from:[0,0],to:[1,3]}],controls:[at('release','綱',3,4),at('boat','進',1,5)],
     initial:()=>({drainAt:null,dockLimit:0}),
     hand(g,fire) {
       const s=g.state;
       if (s.drainAt!==null) {
-        if (fire.has('boat') && g.elapsed-s.drainAt>=950) {
+        if(g.elapsed-s.drainAt<950) return;
+        if(s.values.release && fire.has('boat')){
           s.values.boat=1;
           finish(g,'桟橋から救助艇を出し、下流の波が届く前に離岸した！');
-        }
+        } else if(fire.has('release')) s.values.release=1;
         return;
       }
       const cells=g.boards[0].cells.slice(0,4);
@@ -119,9 +120,9 @@ export const combinedLevels = [
       const {drainAt,dockLimit}=g.state;
       const limit=drainAt===null?47_000:dockLimit;
       const used=g.elapsed-(drainAt ?? 0);
-      return [drainAt===null?'上の部屋の水を逃がそう':used<950?'桟橋へ移動中':'下で消して救助艇を出そう',
+      return [drainAt===null?'上の部屋の水を逃がそう':used<950?'桟橋へ移動中':g.state.values.release?'「進」で艇を出そう':'「綱」で係留を解こう',
         `残り ${Math.ceil(Math.max(0,limit-used)/1000)} 秒`,clamp(used/limit)];
     },
-    world:{theme:'harbor',hazard:'water',field:'dock',props:[['sluice','drain']]},
+    world:{theme:'harbor',hazard:'water',field:'dock',props:[['sluice','drain'],['rope','release']]},
   }),
 ];

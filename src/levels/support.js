@@ -1,12 +1,12 @@
 import { area, at, byColumn, byRow, collect, finish, makeStage, puzzle, sequence } from './rules.js';
 
 export const supportLevels = [
-  collect({
+  sequence({
     id:'11',title:'凍った水路の飛び石',place:'氷のはこび水路',turns:8,
-    desc:'①②③の投入口で消し、氷を1個ずつ落として右岸までの飛び石を作ろう。',
+    desc:'水上で氷がずれないよう、入口に近い①から②③の順で飛び石を置こう。',
     win:'3つの氷が水路をつなぎ、右岸へ渡れた！',
     boards:[puzzle(1111,7,5)],controls:[at('ice1','①',1,2),at('ice2','②',3,2),at('ice3','③',5,2)],
-    needs:{ice1:1,ice2:1,ice3:1},
+    steps:['ice1','ice2','ice3'],
     world:{theme:'snow',hazard:'water',field:'crossing',props:[['ice','ice1'],['ice','ice2'],['ice','ice3']]},
   }),
   makeStage({
@@ -29,12 +29,12 @@ export const supportLevels = [
   }),
   sequence({
     id:'14',title:'木の梁で屋根を支える',place:'雪の木造小屋',limit:36_000,
-    desc:'左の盤面で横梁を送り、次の手で右の盤面を消して柱を立てよう。',
-    win:'梁と柱が屋根を支え、出口までのすき間ができた！',
+    desc:'左で横梁を送り、右で柱を立てる。最後に左の「留」で梁と柱を固定しよう。',
+    win:'梁と柱を固定して屋根を支え、出口までのすき間ができた！',
     boards:[puzzle(1414,4,4),puzzle(1415,4,4,{x:5})],
-    controls:[area('beam','左の横梁',0),area('post','右の柱',1)],
-    labels:['横梁','柱'],steps:['beam','post'],
-    world:{theme:'snow',hazard:'roof',props:[['beam','beam'],['post','post']]},
+    controls:[area('beam','左の横梁',0),area('post','右の柱',1),at('brace','留',1,2)],
+    labels:['横梁・留め具','柱'],steps:['beam','post','brace'],
+    world:{theme:'snow',hazard:'roof',props:[['beam','beam'],['pins','brace'],['post','post']]},
   }),
   sequence({
     id:'15',title:'布で強風を受ける',place:'風の強い屋上',turns:9,
@@ -77,16 +77,17 @@ export const supportLevels = [
   }),
   makeStage({
     id:'19',title:'足場を作りながら水車を渡る',place:'板を運ぶ水車小屋',turns:10,
-    desc:'ピースを消した手で、指を離した列から板を送る。左3列と右2列から1枚ずつ水車に乗せよう。',
-    boards:[puzzle(1919,5,5)],labels:['左3列','右2列'],
+    desc:'ピースを消した手で、指を離した列から板を送る。左2列・中央1列・右2列から1枚ずつ水車に乗せよう。',
+    boards:[puzzle(1919,5,5)],labels:['左2列','中央1列','右2列'],
     hand(g,_,groups,move) {
       if (!groups[0].length) return;
-      const key=move.x<3?'left':'right';
-      g.state.values[key]=1;
-      if (g.state.values.left && g.state.values.right) finish(g,'左右の溝に木片が届き、2枚の板を踏んで渡れた！');
+      const key=move.x<2?'left':move.x===2?'middle':'right';
+      const v=g.state.values;
+      v[key]=1;
+      if(v.left && v.middle && v.right) finish(g,'3つの溝に板がそろい、水車を渡れた！');
     },
-    status:(g,clock,p)=>[`水車の板　左 ${g.state.values.left ?? 0}/1　右 ${g.state.values.right ?? 0}/1`,clock,p],
-    world:{theme:'mill',hazard:'water',field:'crossing',props:[['supply','left'],['wheel'],['supply','right']]},
+    status:(g,clock,p)=>[`水車の板　左 ${g.state.values.left ?? 0}　中 ${g.state.values.middle ?? 0}　右 ${g.state.values.right ?? 0}`,clock,p],
+    world:{theme:'mill',hazard:'water',field:'crossing',props:[['supply','left'],['wheel'],['supply','middle'],['supply','right']]},
   }),
   makeStage({
     id:'20',title:'重りをそろえて床を水平にする',place:'凍った天びんの間',turns:10,

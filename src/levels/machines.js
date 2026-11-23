@@ -11,18 +11,21 @@ export const machineLevels = [
     world:{theme:'forge',hazard:'heat',props:[['fan','cool'],['switch','power',2],['shutter','door']]},
   }),
   makeStage({
-    id:'33',title:'風車の羽根を順に止める',place:'山風の風車通路',turns:12,
-    desc:'一手ごとに風車が90度進む。画面に出る番号の印を消して、その角度で羽根を止めよう。',
+    id:'33',title:'風車の羽根を順に止める',place:'山風の風車通路',turns:16,
+    desc:'一手ごとに風車が90度回る。表示中の番号の印を消し、違う位置に留め具を3つ掛けよう。',
     boards:[puzzle(3333,6,6,{mask:['-****-','******','******','******','******','-****-']})],
     controls:[at('pin1','①',1,1),at('pin2','②',4,1),at('pin3','③',4,4),at('pin4','④',1,4)],
     hand(g,fire) {
       const key='pin'+((g.turn-1)%4+1);
-      if (fire.has(key)) {
-        g.state.values[key]=1;
-        finish(g,'差し止めが羽根を止め、安全な角度で通路を渡れた！');
-      }
+      if(!fire.has(key) || g.state.values[key]) return;
+      g.state.values[key]=1;
+      if(Object.keys(g.state.values).length===3) finish(g,'3つの留め具で風車が止まり、通路を渡れた！');
     },
-    status:(g,clock,p)=>[`次の止め位置 ${['①','②','③','④'][g.turn%4]}`,clock,p],
+    status(g,clock,p) {
+      const position=g.turn%4;
+      const fixed=g.state.values['pin'+(position+1)];
+      return [`留め具 ${Object.keys(g.state.values).length}/3　今は${['①','②','③','④'][position]}${fixed?'（済）':''}`,clock,p];
+    },
     world:{theme:'mill',hazard:'wind',props:[['windmill'],['pins','pin1'],['pins','pin2'],['pins','pin3'],['pins','pin4']]},
   }),
   makeStage({
@@ -55,7 +58,7 @@ export const machineLevels = [
   }),
   makeStage({
     id:'35',title:'開きすぎる水門を閉める',place:'激流の取水門',limit:45_000,
-    desc:'中央の「止」で門の開きを止める。その後、四隅の違う2カ所から動力を送ろう。',
+    desc:'中央の「止」で門の開きを止める。その後、四隅の違う2カ所から別の手で動力を送ろう。',
     boards:[puzzle(3535,5,5)],
     controls:[at('brake','止',2,2),at('a','①',0,0),at('b','②',4,0),at('c','③',0,4),at('d','④',4,4)],
     hand(g,fire) {
@@ -64,7 +67,8 @@ export const machineLevels = [
         if (fire.has('brake')) values.brake=1;
         return;
       }
-      for (const key of ['a','b','c','d']) if (fire.has(key)) values[key]=1;
+      const corner=['a','b','c','d'].find(key=>fire.has(key) && !values[key]);
+      if(corner) values[corner]=1;
       if (Object.keys(values).length>=3) finish(g,'四隅の2カ所から力が届き、水門が閉じて船は岸へ戻った！');
     },
     onTick(g) {

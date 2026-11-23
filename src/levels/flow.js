@@ -1,5 +1,5 @@
 import { hasWaterPath } from '../board.js';
-import { at, channels, finish, makeStage, puzzle, sequence } from './rules.js';
+import { at, channelIsOpen, channels, finish, makeStage, puzzle, readChannels, sequence } from './rules.js';
 
 const original = ['.#EDF','AADEF','#FADD','#BDBE','D#BCE','E#CFC','EF.#F'];
 const small = ['.#D','AAD','#FA','#.E','C.B'];
@@ -7,6 +7,9 @@ const mirror = rows=>rows.map(row=>[...row].reverse().join(''));
 const snowPads = ['ADC','BAA','CBD','ADC'];
 const rotateColors = (rows,n)=>rows.map(row=>row.replace(/[A-F]/g,c=>'ABCDEF'[(c.charCodeAt(0)-65+n)%6]));
 const path = (key,from,to,board=0)=>({key,from,to,board});
+const steamRoutes = [path('left',[0,0],[1,4]),path('right',[2,0],[1,4],1)];
+const foamRoutes = [path('left',[0,0],[1,4]),path('right',[7,0],[6,4])];
+const lightRoute = [path('mirror',[3,0],[1,2])];
 
 export const flowLevels = [
   channels({
@@ -20,10 +23,12 @@ export const flowLevels = [
   }),
   sequence({
     id:'03',title:'砂が積もる鐘楼',place:'砂時計の鐘楼',turns:7,
-    desc:'「上」を含めて消し、別の手で「下」を消そう。砂を箱に落として扉の前を空ける。',
-    win:'2つの栓が開いて砂が箱へ落ち、鐘楼の扉が開いた！',
-    boards:[puzzle(303,3,6)],controls:[at('upper','上',1,1),at('lower','下',1,4)],
-    steps:['upper','lower'],world:{theme:'tower',hazard:'sand',props:[['hourglass','upper'],['hatch','lower']]},
+    desc:'「上」で砂を中央の受け皿へ落とし、「中」で取り分けてから「下」で排出しよう。',
+    win:'3つの栓が順に開いて砂が箱へ落ち、鐘楼の扉が開いた！',
+    boards:[puzzle(303,3,6)],
+    controls:[at('upper','上',1,1),at('middle','中',1,2),at('lower','下',1,4)],
+    steps:['upper','middle','lower'],
+    world:{theme:'tower',hazard:'sand',props:[['hourglass','upper'],['vat','middle'],['hatch','lower']]},
   }),
   makeStage({
     id:'04',title:'雪玉の受け皿',place:'雪山の段々坂',turns:6,
@@ -45,21 +50,38 @@ export const flowLevels = [
     status:(g,clock,p)=>[g.state.baskets.map((n,i)=>`${i+1}番 ${n}/2`).join('　'),clock,p],
     world:{theme:'snow',hazard:'snow',props:[['tray','rim1'],['tray','rim2'],['tray','rim3']]},
   }),
-  channels({
-    id:'05',title:'真っ白な蒸気室',place:'屋根裏の排気室',limit:42_000,
-    desc:'左右の盤面で「入」と「出」を穴でつなごう。両方の排気窓を開ける。',
-    win:'両方の窓から蒸気が抜けて、足元が見えるようになった！',
-    boards:[{x:0,rows:small},{x:4,rows:mirror(small.map(r=>r.replace(/[A-F]/g,c=>'BCDEFA'['ABCDEF'.indexOf(c)])))}],
-    waters:[path('left',[0,0],[1,4]),path('right',[2,0],[1,4],1)],
-    world:{theme:'workshop',hazard:'steam',props:[['vent','left'],['vent','right']]},
+  makeStage({
+    id:'05',title:'真っ白な蒸気室',place:'屋根裏の排気室',limit:48_000,
+    desc:'左と右で「入」と「出」を穴でつなぐ。両方の排気路が通ったら、下の盤面の「排」で蒸気を抜こう。',
+    boards:[{x:0,rows:small},{x:4,rows:mirror(rotateColors(small,1))},puzzle(505,4,3,{x:2,y:5})],
+    waters:steamRoutes,controls:[at('purge','排',2,1,2)],
+    hand(g,fire) {
+      const v=g.state.values;
+      if(v.left && v.right && fire.has('purge')){
+        v.purge=1;
+        finish(g,'両方の窓から蒸気が抜けて、足元が見えるようになった！');
+      }
+      readChannels(g,steamRoutes);
+    },
+    status(g,clock,p) {
+      const open=(g.state.values.left??0)+(g.state.values.right??0);
+      return [open===2?'下の「排」で蒸気を抜こう':`左右の排気路 ${open}/2`,clock,p];
+    },
+    world:{theme:'workshop',hazard:'steam',props:[['vent','left'],['hatch','purge'],['vent','right']]},
   }),
-  channels({
-    id:'06',title:'泡が詰まる丸窓',place:'潜水室の丸窓',limit:37_000,any:true,
-    desc:'丸窓のまわりのピースを消し、左右どちらかの「入」と「出」を穴でつなごう。',
-    win:'泡が吸い込み口へ流れ、丸窓の向こうが晴れた！',
-    boards:[{x:0,rows:small.map((row,y)=>row+(y===1||y===2?'--':'##')+mirror(small)[y])}],
-    waters:[path('left',[0,0],[1,4]),path('right',[7,0],[6,4])],
-    world:{theme:'canal',hazard:'foam',props:[['porthole','left'],['vent','right']]},
+  sequence({
+    id:'06',title:'泡が詰まる丸窓',place:'潜水室の丸窓',limit:46_000,
+    desc:'左右どちらかの「入」と「出」を穴でつなぐ。下の盤面で「圧」を逃がしてから「窓」を開けよう。',
+    boards:[{x:0,rows:small.map((row,y)=>row+(y===1||y===2?'--':'##')+mirror(small)[y])},puzzle(606,5,3,{x:1,y:5})],
+    waters:foamRoutes,
+    controls:[at('pressure','圧',1,1,1),at('window','窓',3,1,1)],
+    steps:[{keys:['left','right'],hint:'左右どちらかの排気路をつなごう'},'pressure','window'],
+    beforeHand(g,fire) {
+      if(g.state.step!==0) return;
+      for(const route of foamRoutes) if(channelIsOpen(g,route)) fire.add(route.key);
+    },
+    win:'配管の圧力が下がり、丸窓から泡が抜けた！',
+    world:{theme:'canal',hazard:'foam',props:[['vent','left'],['valve','pressure'],['vent','right'],['porthole','window']]},
   }),
   channels({
     id:'07',title:'木の実がふさぐ小道',place:'果樹林の風の坂',turns:7,
@@ -69,13 +91,19 @@ export const flowLevels = [
     waters:[path('net',[4,0],[0,6])],
     world:{theme:'forest',hazard:'nuts',props:[['slope','net'],['net','net']]},
   }),
-  channels({
-    id:'08',title:'光をそらす温室',place:'三角屋根の温室',limit:26_000,
-    desc:'三角形の盤面で、屋根の「入」から左の鏡「出」まで穴をつなげよう。',
-    win:'光が鏡で折り返して外の受け板に当たった！',
-    boards:[{x:0,rows:['--E.F--','-EDDAF-','C.AABCD']}],
-    waters:[path('mirror',[3,0],[1,2])],
-    world:{theme:'garden',hazard:'beam',props:[['mirror','mirror'],['receiver','mirror']]},
+  sequence({
+    id:'08',title:'光をそらす温室',place:'三角屋根の温室',limit:43_000,
+    desc:'三角屋根の「入」から「出」へ穴をつなぐ。下の「角」で鏡を回し、次に「受」で光を受けよう。',
+    boards:[{x:0,rows:['--E.F--','-EDDAF-','C.AABCD']},puzzle(808,5,4,{x:1,y:4})],
+    waters:lightRoute,
+    controls:[at('angle','角',1,2,1),at('receiver','受',3,1,1)],
+    steps:[{keys:['mirror'],hint:'三角屋根で光の通り道をつなごう'},'angle','receiver'],
+    beforeHand(g,fire) {
+      if(g.state.step!==0) return;
+      if(channelIsOpen(g,lightRoute[0])) fire.add('mirror');
+    },
+    win:'鏡で折り返した光が受け板に当たり、温室の扉が開いた！',
+    world:{theme:'garden',hazard:'beam',props:[['fork','mirror'],['mirror','angle'],['receiver','receiver']]},
   }),
   channels({
     id:'09',title:'膨らむつる植物',place:'古い格子の庭',turns:7,
@@ -97,23 +125,28 @@ export const flowLevels = [
   }),
   makeStage({
     id:'10',title:'船倉の傾く水',place:'揺れる船の倉庫',turns:10,
-    desc:'「左」「右」の弁を開ける。船が低い側へ水が寄るので、両方を開けて排水しよう。',
-    win:'左右の排水弁が開き、木箱の周りの水が抜けた！',
-    boards:[puzzle(1010,7,4)],controls:[at('left','左',1,3),at('right','右',5,3)],
+    desc:'いま低い側の「左」か「右」の弁を開ける。両方が開いたら、中央の「排」で水を汲み出そう。',
+    boards:[puzzle(1010,7,4)],controls:[at('left','左',1,3),at('right','右',5,3),at('pump','排',3,1)],
     initial:()=>({level:2,lean:0}),
     hand(g,fire) {
       const s=g.state;
-      for(const key of fire) s.values[key]=1;
-      if (s.values.left && s.values.right) finish(g,'左右の排水弁が開き、木箱の周りの水が抜けた！');
+      if(s.values.left && s.values.right && fire.has('pump')){
+        s.values.pump=1;
+        finish(g,'左右の排水弁が開き、ポンプで水を汲み出せた！');
+        return;
+      }
+      const lower=s.lean?'right':'left';
+      if(fire.has(lower)) s.values[lower]=1;
     },
     advance(g) {
       const s=g.state;
-      s.lean=g.turn%2;
       s.level+=s.values[s.lean?'right':'left'] ? -1 : 1;
+      s.lean=1-s.lean;
       s.level=Math.max(1,s.level);
       if (s.level>=8) g.end({won:false,reason:'揺れで水が集まり、木箱が水につかった。'});
     },
-    status:(g,clock)=>[`傾き ${g.state.lean?'右':'左'}　弁 ${g.state.values.left?'○':'–'} ${g.state.values.right?'○':'–'}`,clock,g.state.level/8],
-    world:{theme:'harbor',hazard:'water',field:'tilt',props:[['valve','left'],['crate'],['valve','right']]},
+    status:(g,clock)=>[g.state.values.left&&g.state.values.right?'中央の「排」で水を汲み出そう':
+      `低い側 ${g.state.lean?'右':'左'}　弁 ${g.state.values.left?'○':'–'} ${g.state.values.right?'○':'–'}`,clock,g.state.level/8],
+    world:{theme:'harbor',hazard:'water',field:'tilt',props:[['valve','left'],['wheel','pump'],['valve','right']]},
   }),
 ];

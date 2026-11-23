@@ -105,14 +105,14 @@ test('stage 50 preserves upper gaps and gives the dock its own deadline',()=>{
   first.tick(47_000);
   assert.match(first.result.reason,/上の部屋/);
   const crossing=session(stage);
-  const [drain,boat]=expansionSolutions['50'];
+  const drain=[1,2,2,2], rope=[3,3,3,4];
   hand(crossing,drain,500);
   assert.equal(crossing.state.drainAt,500);
   assert.ok(crossing.boards[0].cells.slice(0,4).flat().filter(v=>v==='.').length>=5);
   const initialBottom=crossing.boards[0].cells.slice(4).map(row=>row.join(''));
-  const clear=hand(crossing,boat,1000)[0];
+  const clear=hand(crossing,rope,1000)[0];
   assert.ok(clear.some(tile=>tile.y>=4));
-  assert.equal(crossing.result,null,'the boat waits for the walk to the dock');
+  assert.equal(crossing.state.values.release,undefined,'the rope waits for the walk to the dock');
   assert.notDeepEqual(crossing.boards[0].cells.slice(4).map(row=>row.join('')),initialBottom);
   assert.ok(crossing.boards[0].cells.slice(4).flat().every(isPiece));
   crossing.tick(500+crossing.state.dockLimit);

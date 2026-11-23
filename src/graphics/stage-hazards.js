@@ -154,7 +154,7 @@ export function stageHazard(parent,kind,{field,dockRoom}={}) {
   if(kind==='beam'){
     const glint=group(parent,[-1.72,1.39,-.42]);
     build(glint,b=>b.rod('#f7dfa4',[0,0,0],[.05,-1.32,.03],.055,.22),luminous);
-    bend=f=>{ glint.rotation.z=mix(-.28,1.58,f.game?.state.values?.mirror?clamp(f.run*4+.22):.15); };
+    bend=f=>{ glint.rotation.z=mix(-.28,1.58,f.game?.state.values?.angle?clamp(f.run*4+.22):.15); };
   }
 
   return (f,base)=>{
