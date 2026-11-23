@@ -47,7 +47,7 @@ function actor(parent,kind) {
     });
     legs.push(leg);
   }
-  let x=1.35, angle=0;
+  let x=1.35, angle=0, travel=0, zPosition=-.74;
   return (f,y)=>{
     const s=f.game?.state ?? {};
     const turn=f.game?.turn ?? 0;
@@ -63,12 +63,22 @@ function actor(parent,kind) {
     if(f.won && kind!=='crab' && kind!=='plow') target=3.65;
     const mixIn=f.snap?1:1-Math.exp(-3*f.dt);
     const dx=target-x;
-    x=mix(x,target,mixIn);
-    angle=mix(angle,kind==='crab'?0:dx<-.11?Math.PI:dx>.11?0:angle,mixIn);
-    root.position.set(x,y+.02,mix(root.position.z,z,mixIn));
+    const zStep=(z-zPosition)*mixIn;
+    const xStep=dx*mixIn;
+    if(!f.snap && !f.reduced) travel+=Math.hypot(xStep,zStep);
+    x+=xStep;
+    zPosition+=zStep;
+    const heading=kind==='crab'?0:dx<-.09?Math.PI:dx>.09?0:angle;
+    const turnAngle=heading-angle;
+    angle+=Math.atan2(Math.sin(turnAngle),Math.cos(turnAngle))*mixIn;
+    const speed=f.snap?0:Math.hypot(xStep,zStep)/Math.max(f.dt,.001);
+    const animal=kind==='dog'||kind==='crab';
+    const walk=f.reduced?0:clamp(speed*1.7);
+    root.position.set(x,y+.02+(animal?Math.abs(Math.sin(travel*15))*.055*walk:0),zPosition);
     root.rotation.y=angle;
     for(const [i,leg] of legs.entries()){
-      leg.rotation.z=kind==='cart'||kind==='plow'?f.time*4:Math.sin(f.time*14+i*Math.PI*.87)*Math.min(.42,Math.abs(dx)*.8);
+      if(animal) leg.rotation.z=Math.sin(travel*14+i*Math.PI*.87)*.48*walk;
+      else leg.rotation.z=travel/.16;
     }
   };
 }

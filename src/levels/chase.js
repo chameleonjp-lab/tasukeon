@@ -38,7 +38,10 @@ export const chaseLevels = [
       const hadTime=s.distracted>0;
       if (fire.has('right')) s.distracted=0;
       else if (fire.has('left')) {s.distracted=4;s.approach=Math.max(0,s.approach-1);}
-      else if (fire.has('door') && hadTime) finish(g,'番犬が鳴り板へ向かっている間に、引き戸を通れた！');
+      else if (fire.has('door') && hadTime) {
+        s.values.door=1;
+        finish(g,'番犬が鳴り板へ向かっている間に、引き戸を通れた！');
+      }
     },
     advance(g) {
       const s=g.state;
@@ -48,7 +51,7 @@ export const chaseLevels = [
       s.values.right=s.distracted>0?0:1;
     },
     status:(g,clock)=>[g.state.distracted ? `「戸」を開く・あと ${g.state.distracted} 手` : '左の鳴り板を使おう',clock,g.state.approach/4],
-    world:{theme:'workshop',hazard:'dog',props:[['gong','left'],['shutter'],['gong','right']]},
+    world:{theme:'workshop',hazard:'dog',props:[['gong','left'],['shutter','door'],['gong','right']]},
   }),
   sequence({
     id:'24',title:'影をつないで見つからずに渡る',place:'見張り灯の裏通り',limit:44_000,

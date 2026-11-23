@@ -136,8 +136,12 @@ test('the 45 extra 3D scenes animate continuously through their actual rescue pa
     draw({snap:false});
     const arm=models[0].getObjectByName('left arm');
     const angle=arm.rotation.z;
-    for(let i=0;i<20;i++) draw({});
-    assert.ok(Math.abs(arm.rotation.z-angle)>.02,stage.id+' gestures while waiting');
+    const poses=[angle];
+    for(let i=0;i<20;i++){
+      draw({});
+      poses.push(arm.rotation.z);
+    }
+    assert.ok(Math.max(...poses)-Math.min(...poses)>.15,stage.id+' gestures while waiting');
     let before=models.map(m=>m.position.clone());
     const interval=handInterval(stage.id);
     for(const [i,points] of expansionSolutions[stage.id].entries()){
