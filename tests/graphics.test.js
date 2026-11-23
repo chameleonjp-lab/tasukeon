@@ -1,0 +1,137 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { THREE, disposeScene } from '../src/graphics/mesh.js';
+import { createChameleon } from '../src/graphics/chameleon.js';
+import { createWorld } from '../src/graphics/stage-worlds.js';
+import { createPuzzleBoard } from '../src/graphics/puzzle-board.js';
+import { Session } from '../src/session.js';
+import { stages } from '../src/stages.js';
+
+const makeGame = id => new Session(stages.find(s => s.id === id));
+const pose = (game,changes={}) => ({game,progress:0,time:0,dt:1/30,snap:true,
+  reduced:false,won:false,failed:false,run:0,...changes});
+const matrix = new THREE.Matrix4();
+const center = new THREE.Vector3();
+
+test('chameleon has a solid body, a curled tail, two looking eyes and opposing strides',() => {
+  const scene = new THREE.Scene();
+  const model = createChameleon(scene);
+  model.pose({time:1,walk:1,stride:Math.PI/2});
+  const left = model.root.getObjectByName('left leg'), right = model.root.getObjectByName('right leg');
+  assert.ok(left.rotation.z * right.rotation.z < -.22);
+  const previous = left.rotation.z;
+  model.pose({time:1.1,walk:1,stride:Math.PI*1.5});
+  assert.ok(left.rotation.z * previous < -.22);
+  const eye = model.root.getObjectByName('left eye');
+  const angle = eye.rotation.y;
+  model.pose({time:2.5});
+  assert.notEqual(eye.rotation.y,angle);
+  assert.notEqual(eye.rotation.y,model.root.getObjectByName('right eye').rotation.y);
+  for (const part of [model.root,model.root.getObjectByName('curled tail'),eye]) {
+    const size = new THREE.Box3().setFromObject(part).getSize(new THREE.Vector3());
+    assert.ok(Math.min(size.x,size.y,size.z) > .14);
+  }
+  disposeScene(scene);
+});
+
+test('all five scenes respond to the actual state and model a route to the exit',() => {
+  for (const stage of stages) {
+    const game = makeGame(stage.id);
+    const world = createWorld(stage.id);
+    world.resize(2.2);
+    world.animate(pose(game));
+    const model = world.scene.getObjectByName('chameleon');
+    const get = name => world.scene.getObjectByName(name);
+    const x = model.position.x;
+    if (stage.id === '01') {
+      const surface = get('liquid surface');
+      const start = surface.position.y;
+      world.animate(pose(game,{progress:.9}));
+      assert.ok(surface.position.y > start+1);
+    } else if (stage.id === '12') {
+      const startY = world.camera.position.y;
+      game.state.balloons = 2;
+      world.animate(pose(game));
+      assert.ok(get('balloon 1').visible && get('balloon 2').visible);
+      assert.equal(get('balloon 3').visible,false);
+      game.state.balloons = 4;
+      world.animate(pose(game));
+      assert.ok(world.camera.position.y > startY && get('balloon 4').visible);
+      world.camera.updateMatrixWorld();
+      for (let i=1;i<=4;i++) {
+        const box = new THREE.Box3().setFromObject(get('balloon '+i));
+        assert.ok(box.max.clone().project(world.camera).y < 1,'highest balloon fits in the view');
+      }
+    } else if (stage.id === '25') {
+      const robot = get('cleaning robot');
+      const start = robot.position.clone();
+      game.state.robot = [1,2];
+      game.state.switches[0] = 1;
+      world.animate(pose(game));
+      assert.ok(robot.position.distanceTo(start)>1);
+      assert.equal(get('switch 1').rotation.y,-Math.PI/2);
+    } else if (stage.id === '31') {
+      const height = get('ceiling 1').position.y;
+      const support = get('support 1').scale.y;
+      game.state.supports = [2,0];
+      game.state.gap = [4,4];
+      world.animate(pose(game));
+      assert.ok(get('ceiling 1').position.y < height && get('support 1').scale.y > support);
+      assert.equal(get('support 2').scale.y,support);
+    } else {
+      const bridge = get('drawbridge');
+      const angle = bridge.rotation.z;
+      game.state.valves = 1;
+      world.animate(pose(game));
+      assert.ok(get('flames').visible);
+      game.state.valves = 2;
+      world.animate(pose(game));
+      assert.equal(get('flames').visible,false);
+      assert.equal(bridge.rotation.z,angle);
+      world.animate(pose(game,{won:true,run:.35}));
+      assert.equal(bridge.rotation.z,0);
+      assert.equal(model.position.x,x,'feet move only after the bridge is horizontal');
+    }
+    world.animate(pose(game,{won:true,run:1}));
+    assert.ok(model.position.x > x+1);
+    assert.equal(game.phase,'ready','drawing cannot change the outcome');
+    disposeScene(world.scene);
+    assert.equal(world.scene.children.length,0);
+  }
+});
+
+test('3D pieces align to touch cells on both sides of the gutter, including after a drag',() => {
+  const game = makeGame('42');
+  const board = createPuzzleBoard(game);
+  const tile = board.scene.getObjectByName('tiles');
+  for (const aspect of [1.18,2.30]) {
+    board.resize(aspect);
+    const centers = [];
+    for (let i=0;i<tile.count;i++) {
+      tile.getMatrixAt(i,matrix);
+      center.setFromMatrixPosition(matrix).project(board.camera);
+      centers.push([Math.floor((center.x+1)*game.width/2),Math.floor((1-center.y)*game.height/2)]);
+    }
+    assert.equal(tile.count,32);
+    assert.ok(centers.every(([x,y])=>x!==4 && y>=0 && y<4));
+    assert.deepEqual(centers[16],[5,0]);
+    assert.deepEqual(centers[31],[8,3]);
+  }
+  game.start(0);
+  game.begin({x:5.5,y:.5});
+  game.move({x:6.5,y:.5});
+  board.sync(null);
+  const grip = board.scene.getObjectByName('grip');
+  assert.equal(grip.count,1);
+  grip.getMatrixAt(0,matrix);
+  center.setFromMatrixPosition(matrix).project(board.camera);
+  assert.equal(Math.floor((center.x+1)*game.width/2),6);
+  game.cancel();
+  board.sync(null);
+  assert.equal(grip.count,0);
+  board.burst([[],[{x:1,y:0}]],1);
+  assert.equal(board.scene.getObjectByName('fragments').count,3);
+  board.animate(1.5);
+  assert.equal(board.scene.getObjectByName('fragments').count,0);
+  disposeScene(board.scene);
+});

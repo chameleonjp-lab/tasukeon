@@ -1,20 +1,18 @@
 import { createAudio } from './audio.js';
 import { isPiece, pieceAt } from './board.js';
 import { connectInput } from './input.js';
-import { createScene, paintCover } from './scene.js';
+import { createPresentation } from './scene.js';
 import { Session } from './session.js';
 import { arrows, stages } from './stages.js';
 import { affectsClears, affectsSound, getClear, getSound, saveClear, saveSound } from './storage.js';
 
 const $ = id => document.getElementById(id);
 const names = { A: '葉', B: 'しずく', C: '星', D: 'ひし形', E: '花', F: '輪' };
-const glyphs = { C: '★', D: '◆', E: '✿', F: '◎' };
-const stageIcons = { water: '≈', balloon: '●', robot: '⚡', beam: '▤', fire: '✴' };
 const screens = ['home', 'help', 'select', 'play'];
 const audio = createAudio();
 const board = $('board');
 const overlay = $('overlay');
-const paint = createScene($('scene'));
+let graphicsAvailable = true;
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 let game;
 let stageIndex;
@@ -24,9 +22,7 @@ let keyHeld = false;
 let frame = 0;
 let shownPhase;
 let resultTime = 0;
-let lastFrame = 0;
-let animation = [];
-let animationGroup = 0;
+let savedResult = true;
 let sound = getSound();
 const localClears = new Set();
 
@@ -54,11 +50,11 @@ function renderStageList() {
     const icon = document.createElement('span');
     icon.className = 'stage-icon';
     icon.setAttribute('aria-hidden', 'true');
-    icon.textContent = stageIcons[stage.icon];
+    icon.textContent = String(index+1).padStart(2,'0');
     const copy = document.createElement('span');
     const title = document.createElement('strong');
     title.className = 'stage-title';
-    title.textContent = `${index + 1}. ${stage.title}`;
+    title.textContent = stage.title;
     const desc = document.createElement('span');
     desc.className = 'stage-sub';
     desc.textContent = stage.short;
@@ -99,7 +95,10 @@ function leave(screen) {
   cancelInput();
   audio.stop();
   game = null;
+  presentation.hide();
+  $('graphics-note').hidden = true;
   show(screen);
+  if (screen === 'home') presentation.home();
 }
 
 function openStage(index) {
@@ -113,8 +112,7 @@ function openStage(index) {
   shownPhase = undefined;
   keyboard = null;
   keyHeld = false;
-  lastFrame = 0;
-  animation = [];
+  savedResult = true;
   $('level-number').textContent = `ステージ ${index + 1} / ${stages.length}`;
   $('level-title').textContent = game.stage.title;
   $('scene-chip').textContent = game.stage.place;
@@ -122,6 +120,7 @@ function openStage(index) {
   $('feedback').textContent = '同じ絵柄を3個つないで、指を離そう。';
   buildBoard();
   show('play');
+  presentation.stage(game);
   refreshBoard();
   update(performance.now());
 }
@@ -139,12 +138,10 @@ function buildBoard() {
   cells = game.boards.flatMap((area, index) => area.cells.flatMap((row, y) =>
     row.map((value, x) => {
       const el = document.createElement('div');
-      const face = document.createElement('span');
       el.className = 'cell';
       el.style.gridColumn = area.x + x + 1;
       el.style.gridRow = y + 1;
       el.setAttribute('aria-hidden', 'true');
-      el.append(face);
       const mark = marks.get(`${area.x + x},${y}`);
       if (mark) {
         const label = document.createElement('span');
@@ -153,7 +150,7 @@ function buildBoard() {
         label.textContent = mark.text;
         el.append(label);
       }
-      return { el, face, index, x, y, globalX: area.x + x, value: null };
+      return { el, index, x, y, globalX: area.x + x, value: null };
     })));
   board.replaceChildren(...cells.map(cell => cell.el));
 }
@@ -161,36 +158,18 @@ function buildBoard() {
 function refreshBoard() {
   if (!game) return;
   for (const cell of cells) {
-    const { el, face, index, x, y, globalX } = cell;
+    const { el, index, x, y, globalX } = cell;
     const value = (game.drag?.cells[index] ?? game.boards[index].cells)[y][x];
     if (value !== cell.value) {
       cell.value = value;
       el.dataset.piece = value;
-      face.className = isPiece(value) ? 'face' : value === '#' ? 'wall' : 'hole';
-      face.textContent = glyphs[value] ?? '';
     }
     const dragged = game.drag?.cell.x === globalX && game.drag?.cell.y === y;
     const selected = keyboard?.x === globalX && keyboard?.y === y;
     el.dataset.drag = String(dragged);
     el.dataset.key = String(selected);
   }
-}
-
-function animateClear(groups) {
-  const id = ++animationGroup;
-  for (const el of animation) delete el.dataset.cleared;
-  animation = [];
-  groups.forEach((pieces, index) => {
-    for (const { x, y } of pieces) {
-      const cell = cells.find(cell => cell.index === index && cell.x === x && cell.y === y);
-      animation.push(cell.el);
-    }
-  });
-  if (!animation.length) return;
-  requestAnimationFrame(() => {
-    if (id !== animationGroup) return;
-    for (const el of animation) el.dataset.cleared = 'true';
-  });
+  presentation.syncBoard(keyboard);
 }
 
 function status() {
@@ -218,6 +197,7 @@ function setText(el, value) {
 
 function showOverlay(phase) {
   const result = game.result;
+  overlay.dataset.phase = phase;
   const buttons = $('overlay-buttons');
   $('save-status').textContent = '';
   if (phase === 'paused') {
@@ -236,10 +216,7 @@ function showOverlay(phase) {
     const second = result.won ? button('もう一度', 'retry', 'quiet') : button('ステージ一覧', 'select', 'quiet');
     buttons.replaceChildren(first, second);
     if (hasNext) buttons.append(button('ステージ一覧', 'select', 'quiet'));
-    if (result.won) {
-      localClears.add(game.stage.id);
-      if (!saveClear(game.stage.id)) $('save-status').textContent = 'この端末に記録できませんでした。';
-    }
+    if (!savedResult) $('save-status').textContent = 'この端末に記録できませんでした。';
   }
   if (!overlay.open) overlay.showModal();
   $('overlay-title').focus({ preventScroll: true });
@@ -251,17 +228,24 @@ function phaseChanged(now) {
   $('pause').disabled = phase !== 'playing';
   $('ready-panel').hidden = phase !== 'ready';
   $('status').hidden = phase === 'ready';
+  presentation.layoutChanged();
   if (phase === 'result') {
+    if (game.result.won) {
+      localClears.add(game.stage.id);
+      savedResult = saveClear(game.stage.id);
+    }
     resultTime = now;
     cancelInput();
     keyHeld = false;
+    refreshBoard();
     audio.play(game.result.won ? 'win' : 'lose');
-    showOverlay(phase);
+    if (graphicsAvailable) showOverlay(phase);
   } else if (phase === 'paused') {
     cancelInput();
     keyHeld = false;
+    refreshBoard();
     audio.stop();
-    showOverlay(phase);
+    if (graphicsAvailable) showOverlay(phase);
   }
 }
 
@@ -280,10 +264,11 @@ function update(now) {
   }
   const sceneLabel = `救出場面。 ${objective}。 ${danger}`;
   if ($('scene').getAttribute('aria-label') !== sceneLabel) $('scene').setAttribute('aria-label', sceneLabel);
-  if (game.phase === 'playing' || game.phase === 'result') lastFrame = now;
-  const run = game.result?.won ? (motion.matches ? 1 : Math.min(1, .015 + (now - resultTime) / 800)) : 0;
-  paint(game, progress, lastFrame, run);
-  if (!frame && (game.phase === 'playing' || (game.result?.won && run < 1)) && !document.hidden) {
+  const elapsedResult = game.phase === 'result' ? Math.max(0,now-resultTime) : 0;
+  const settled = game.phase === 'result' && (motion.matches || elapsedResult >= 1600);
+  const run = game.result?.won ? (settled ? 1 : elapsedResult/1600) : 0;
+  presentation.drawGame(progress,now,run,settled);
+  if (!frame && graphicsAvailable && (game.phase === 'playing' || (game.phase === 'result' && !settled)) && !document.hidden) {
     frame = requestAnimationFrame(time => {
       frame = 0;
       update(time);
@@ -296,7 +281,7 @@ function onCommit(groups) {
   refreshBoard();
   if (groups) {
     const count = groups.reduce((sum, group) => sum + group.length, 0);
-    animateClear(groups);
+    presentation.burst(groups);
     if (!game.result) {
       audio.play(count ? 'clear' : 'move');
       let message = count ? `${count} 個消えた！` : '消えなかった。次の手でつなごう。';
@@ -318,7 +303,7 @@ function pause() {
 }
 
 function begin() {
-  if (document.hidden || !game || !['ready', 'paused'].includes(game.phase)) return;
+  if (!graphicsAvailable || document.hidden || !game || !['ready', 'paused'].includes(game.phase)) return;
   dismiss();
   audio.unlock();
   audio.play('start');
@@ -333,6 +318,7 @@ document.addEventListener('click', event => {
     case 'home':
     case 'help':
     case 'select': leave(element.dataset.action); break;
+    case 'graphics-retry': presentation.retry(); break;
     case 'stage': openStage(Number(element.dataset.index)); break;
     case 'start':
     case 'resume':
@@ -432,5 +418,23 @@ board.addEventListener('blur', () => {
   refreshBoard();
 });
 
+const presentation = createPresentation({
+  cover: $('cover'), layout: $('play-layout'), stageArea: $('scene'), boardArea: board, motion,
+  availability(ok) {
+    const wasAvailable = graphicsAvailable;
+    graphicsAvailable = ok;
+    $('graphics-note').hidden = ok;
+    document.querySelector('[data-action="start"]').disabled = !ok;
+    if (!ok) {
+      pause();
+      stopFrame();
+      dismiss();
+      if (wasAvailable) $('graphics-note').querySelector('button').focus({preventScroll:true});
+    } else if (!wasAvailable && game) {
+      update(performance.now());
+      if (['paused','result'].includes(game.phase)) showOverlay(game.phase);
+    }
+  },
+});
 updateSound();
-paintCover($('cover'));
+presentation.home();

@@ -18,9 +18,13 @@
       <button type="button" id="sound" class="quiet" data-action="sound" aria-pressed="true">♪ 音あり</button>
     </header>
     <p id="settings-note" role="status" hidden></p>
+    <div id="graphics-note" class="graphics-note" hidden>
+      <span role="status">3D画面を表示できません。表示を再試行してください。</span>
+      <button class="quiet" data-action="graphics-retry">再試行</button>
+    </div>
 
     <section class="screen home" id="home" aria-labelledby="title">
-      <div class="home-art" aria-hidden="true"><canvas id="cover" width="640" height="320"></canvas></div>
+      <div id="cover" class="home-art" role="img" aria-label="苔の岩の上に立つ、橙色のスカーフを巻いた二足歩行のカメレオン"></div>
       <div class="home-copy">
         <h1 id="title" tabindex="-1">タスケオン</h1>
         <p>ピースをつないで、<br class="mobile-break">カメレオンを助けよう。</p>
@@ -59,10 +63,9 @@
         <button id="pause" class="quiet" data-action="pause" aria-label="一時停止" disabled>Ⅱ</button>
       </div>
 
-      <div class="play-layout">
+      <div class="play-layout" id="play-layout">
         <div class="scene-column">
-          <div class="scene">
-            <canvas id="scene" width="640" height="288" role="img" aria-label="救出場面"></canvas>
+          <div id="scene" class="scene" role="img" aria-label="救出場面">
             <div id="scene-chip" class="scene-chip"></div>
           </div>
           <div class="ready-panel" id="ready-panel" hidden>
