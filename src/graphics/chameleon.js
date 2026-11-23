@@ -1,0 +1,219 @@
+import { THREE, TAU, build, group, clamp, ease, mix, enamel } from './mesh.js';
+
+const skin = '#82c94d';
+const leaf = '#58a34c';
+const lightSkin = '#c6df78';
+const palm = '#9fcd65';
+const gold = '#efb444';
+const leather = '#824828';
+
+// Asymmetric cross-sections form the raised casque, the cheeks and a tapering muzzle.
+function headShape() {
+  const sections = [
+    [-.56, .20, .42, .025], [-.53, .025, .72, .12], [-.44, -.09, .78, .25],
+    [-.27, -.16, .65, .35], [-.08, -.18, .49, .395], [.13, -.17, .39, .385],
+    [.32, -.14, .28, .31], [.49, -.10, .18, .22], [.61, -.04, .115, .11],
+    [.65, .015, .075, .02],
+  ];
+  const points = [];
+  const indices = [];
+  const count = 28;
+  for (const [x, low, high, width] of sections) {
+    for (let i = 0; i < count; i++) {
+      const a = i * TAU / count;
+      points.push(x, mix(low, high, .5 + Math.cos(a) * .5), Math.sin(a) * width);
+    }
+  }
+  for (let j = 0; j < sections.length - 1; j++) {
+    for (let i = 0; i < count; i++) {
+      const a = j * count + i;
+      const b = j * count + (i + 1) % count;
+      indices.push(a, b, a + count, b, b + count, a + count);
+    }
+  }
+  for (let i = 1; i < count - 1; i++) {
+    const end = (sections.length - 1) * count;
+    indices.push(0, i + 1, i, end, end + i, end + i + 1);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+const sculptedHead = headShape();
+
+function makeEye(head, side) {
+  const turret = group(head, [-.025, .235, side * .34]);
+  turret.name = side > 0 ? 'left eye' : 'right eye';
+  turret.rotation.y = side > 0 ? .54 : Math.PI - .54;
+  build(turret, b => {
+    b.ball('#589847', [0,0,0], [.28,.28,.235], undefined, true);
+    b.ball('#9ad757', [0,.007,.079], [.253,.254,.22], undefined, true);
+    b.cylinder('#4d813c', [0,0,.247], .147,.181,.066,[Math.PI/2,0,0],28);
+    b.cylinder(gold, [0,0,.282], .137,.154,.037,[Math.PI/2,0,0],28);
+    for (let i = 0; i < 13; i++) {
+      const a = TAU * i / 13;
+      b.ball(i % 2 ? '#cae57b' : '#75af43',
+        [.195*Math.cos(a),.195*Math.sin(a),.208], [.018,.018,.009]);
+    }
+  });
+  const lid = group(turret, [0, 0, .302]);
+  build(lid, b => {
+    b.ball('#ffedba',[0,0,0],[.141,.141,.047],undefined,true);
+    b.ball('#b37732',[.018,0,.032],[.101,.107,.033],undefined,true);
+    b.ball('#232d27',[.024,.007,.057],[.076,.083,.026],undefined,true);
+    b.ball('#fffbea',[-.005,.048,.08],[.027,.027,.009]);
+  }, enamel);
+  return { turret, lid, side };
+}
+
+function makeHead(torso) {
+  const head = group(torso, [.105, .79, 0]);
+  build(head, b => {
+    b.add(sculptedHead, skin);
+    b.tube(gold, [[-.55,.32,0],[-.53,.7,0],[-.44,.785,0],[-.26,.65,0],[-.08,.50,0],[.13,.4,0]],
+      t=>.026 * (1-.6*t), 21);
+    for (const side of [-1,1]) {
+      b.tube('#53683d', [[-.31,-.03,side*.286],[-.15,-.065,side*.343],
+        [.12,-.069,side*.333],[.34,-.035,side*.279],[.52,.008,side*.188],[.64,.045,side*.032]], .017,22);
+      b.ball('#3a5337',[.47,.133,side*.199],[.034,.022,.016]);
+      b.tube('#c5de67', [[-.50,.32,side*.147],[-.44,.48,side*.200],[-.43,.66,side*.152]], .023,12);
+      for (let i = 0; i < 9; i++) {
+        const x = .07 + (i%5)*.085;
+        const y = -.006 + Math.floor(i/5)*.051;
+        b.ball(i%3===0 ? '#edd977' : '#a7d55f', [x,y,side*(.38-(x-.04)*.44)],
+          [.021,.017,.011]);
+      }
+    }
+  });
+  return { head, eyes: [-1,1].map(side=>makeEye(head,side)) };
+}
+
+function makeTail(torso) {
+  const tail = group(torso, [-.21, -.02, -.035]);
+  tail.name = 'curled tail';
+  const points = [[0,0,0],[-.30,-.09,-.025],[-.48,-.22,-.045]];
+  for (let i=0; i<=24; i++) {
+    const t = i/24;
+    const a = -1.11 - t*TAU*1.13;
+    const r = mix(.54,.045,t);
+    points.push([-.79 + r*Math.cos(a), .115 + r*Math.sin(a), -.03 + .085*t]);
+  }
+  build(tail,b=>{
+    b.tube(leaf,points,t=>.145*(1-t)**.72+.015,56,12);
+    // Small transverse scutes follow the outside of the coil.
+    for (let i=4;i<points.length-2;i+=2) {
+      const [x,y,z] = points[i];
+      const size = .079*(1-i/points.length)+.015;
+      b.ball(i%4===0 ? '#bacf63' : '#77b94e',[x,y,z+size*.92],[size*.61,size*.72,size*.23]);
+    }
+  });
+  return tail;
+}
+
+function makeArm(torso, side) {
+  const arm = group(torso, [.065,.48,side*.252]);
+  build(arm,b=>{
+    b.rod(leaf,[0,0,0],[-.075,-.245,side*.09],.115,.087);
+    b.ball(leaf,[-.075,-.245,side*.09],[.09,.09,.09]);
+    b.rod(skin,[-.075,-.245,side*.09],[.125,-.34,side*.16],.088,.068);
+    b.ball(palm,[.16,-.33,side*.17],[.105,.070,.08]);
+    for (const digit of [-1,1]) {
+      b.tube(lightSkin,[[.18,-.32,side*(.17+digit*.027)],
+        [.25,-.3,side*(.17+digit*.056)],[.271,-.25,side*(.17+digit*.05)]],
+      t=>.034-.018*t,9,7);
+    }
+  });
+  return arm;
+}
+
+function makeLeg(root, side) {
+  const leg = group(root, [-.04,.71,side*.16]);
+  leg.name = side > 0 ? 'left leg' : 'right leg';
+  build(leg,b=>{
+    b.ball(leaf,[.036,-.142,side*.028],[.151,.232,.135],[0,0,.29],true);
+    b.ball(skin,[.10,-.298,side*.045],[.095,.111,.10]);
+  });
+  const shin = group(leg,[.10,-.30,side*.045]);
+  build(shin,b=>{
+    b.rod(skin,[0,0,0],[-.093,-.282,side*.045],.089,.065);
+    b.ball(skin,[-.09,-.274,side*.045],[.067,.073,.07]);
+  });
+  const foot = group(shin,[-.09,-.286,side*.045]);
+  build(foot,b=>{
+    b.ball(palm,[.043,-.055,0],[.135,.065,.095]);
+    for (const toe of [-1,1]) {
+      b.tube(lightSkin,[[.035,-.07,toe*.038],[.131,-.093,toe*.09],
+        [.203,-.089,toe*.103],[.224,-.073,toe*.094]],t=>.038-.018*t,11,8);
+    }
+    b.ball(palm,[-.084,-.055,-.013],[.083,.044,.05]);
+  });
+  return {leg,shin,foot,side};
+}
+
+export function createChameleon(parent) {
+  const root = group(parent);
+  root.name = 'chameleon';
+  const torso = group(root,[0,.81,0]);
+  build(torso,b=>{
+    b.ball(leaf,[-.049,.24,0],[.325,.525,.258],[0,0,-.16],true);
+    b.ball(lightSkin,[.108,.235,.008],[.225,.422,.227],[0,0,-.16],true);
+    b.ball(skin,[.064,.575,0],[.193,.24,.198]);
+    // Flank markings, two rows on each side of the pear-shaped body.
+    for(const side of [-1,1]) for(let i=0;i<7;i++) {
+      const y=.05+i*.058;
+      b.ball(i%2 ? '#9fcf52' : '#e2d670',[-.10+.035*Math.sin(i),y,side*(.244+.013*Math.sin(i*.55))],
+        [.039,.025,.014],[0,0,-.55]);
+    }
+    for(let i=0;i<6;i++) {
+      const y=.06+i*.085;
+      b.rod(i%2?gold:'#b6ce69',[-.31+.035*i,y,0],[-.397+.035*i,y+.046,0],.048,.006,7);
+    }
+    b.tube(leather,[[.02,.62,-.18],[.174,.53,.11],[.25,.39,.09],[.223,.25,.145],
+      [.119,.13,.212],[-.06,.003,.24]],.034,22);
+    b.box('#724124',[-.12,.025,.277],[.294,.269,.108],[0,.05,-.09]);
+    b.box('#ae713b',[-.118,.102,.332],[.29,.136,.044],[0,.05,-.09]);
+    b.box(gold,[-.117,.067,.361],[.056,.067,.022],[0,.05,-.09]);
+    b.ball('#e6702e',[.038,.649,0],[.26,.112,.259],[0,0,-.14],true);
+    b.ball('#ff9d41',[.082,.623,.239],[.084,.078,.069]);
+    b.tube('#e97331',[[.058,.615,.244],[.09,.526,.29],[.026,.442,.316],[-.016,.42,.323]],
+      t=>.054*(1-t*.73),14,6);
+  });
+  const {head,eyes}=makeHead(torso);
+  const tail=makeTail(torso);
+  const legs=[-1,1].map(side=>makeLeg(root,side));
+  const arms=[-1,1].map(side=>makeArm(torso,side));
+  return {
+    root,
+    pose({time=0, walk=0, stride=0, danger=0, won=false, failed=false, home=false, crouch=0}) {
+      const breathing = Math.sin(time*2.3);
+      const fear = failed ? 1 : danger*.42;
+      torso.position.y=.81+.016*breathing + .036*walk*Math.cos(stride*2)-crouch*.33;
+      torso.rotation.z = .045*breathing - walk*.09 + fear*.05 - crouch*.50;
+      head.rotation.z = .033*Math.sin(time*1.7)+.075*fear+(won?.075:0);
+      head.rotation.y = home ? -.16+.15*Math.sin(time*.7) : -.10+.05*Math.sin(time);
+      tail.rotation.z = .063*Math.sin(time*2.1)+walk*.12*Math.cos(stride);
+      tail.rotation.y = .105*Math.sin(time*1.3);
+      for (const {turret,lid,side} of eyes) {
+        turret.rotation.y = (side>0?.54:Math.PI-.54)+.095*Math.sin(time*.91+side*.4);
+        const blink = clamp((time%4.8-4.5)/.075);
+        const reopen = clamp((time%4.8-4.575)/.10);
+        lid.scale.y=1-.91*(ease(blink)-ease(reopen));
+      }
+      for (let i=0;i<2;i++) {
+        const phase=stride+i*Math.PI;
+        const {leg,shin,foot}=legs[i];
+        const swing=Math.sin(phase);
+        leg.rotation.z = walk*.50*swing - crouch*.55;
+        shin.rotation.z = walk*.42*Math.max(0,-Math.cos(phase)) + crouch*.95;
+        foot.rotation.z = -leg.rotation.z-shin.rotation.z+walk*.17*swing;
+        leg.position.y=.71-.15*crouch;
+        arms[i].rotation.z = -walk*.61*swing + fear*.52 + (home && i===1 ? .54+.12*breathing : .10) +
+          (won ? .59 : 0);
+        arms[i].rotation.x=(i===0?1:-1)*(.06+.06*Math.sin(time*1.6));
+      }
+    },
+  };
+}
