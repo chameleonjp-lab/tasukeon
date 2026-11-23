@@ -3,6 +3,8 @@ export const isPiece = value => typeof value === 'string' && /^[A-F]$/.test(valu
 export function createBoards(layouts) {
   return layouts.map(layout => ({
     ...layout,
+    x: layout.x ?? 0,
+    y: layout.y ?? 0,
     width: layout.rows[0].length,
     height: layout.rows.length,
     cells: layout.rows.map(row => [...row]),
@@ -15,18 +17,18 @@ export function sameCell(a, b) {
 }
 
 export function pieceAt(boards, x, y) {
-  return boards.findIndex(board => isPiece(board.cells[y]?.[x - board.x]));
+  return boards.findIndex(board => isPiece(board.cells[y - board.y]?.[x - board.x]));
 }
 
 export function cloneCells(boards) {
   return boards.map(board => board.cells.map(row => row.slice()));
 }
 
-export function swap(cells, from, to, offset) {
-  const fromRow = cells[from.y];
-  const toRow = cells[to.y];
-  const ax = from.x - offset;
-  const bx = to.x - offset;
+export function swap(cells,from,to,board) {
+  const fromRow = cells[from.y-board.y];
+  const toRow = cells[to.y-board.y];
+  const ax = from.x-board.x;
+  const bx = to.x-board.x;
   [fromRow[ax], toRow[bx]] = [toRow[bx], fromRow[ax]];
 }
 

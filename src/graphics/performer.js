@@ -25,7 +25,7 @@ export function createPerformer(character) {
   let attention = 0, boardLook = 0, boardTilt = 0, idleOffset = 0;
 
   return (f,{
-    x,y,z=0,size=.80,angle=-.38,action,pace=0,rideX=0,crouch=0,step=0,exitX=x,exitZ=z,retreat=null,
+    x,y,z=0,size=.80,angle=-.38,action,pace=0,rideX=0,rideZ=0,crouch=0,step=0,exitX=x,exitZ=z,retreat=null,
   }) => {
     const t = f.time;
     const ending = f.won || f.failed;
@@ -65,7 +65,8 @@ export function createPerformer(character) {
       heading = mix(heading,angle+idleHeading+towardsCamera,blend);
     }
     character.root.rotation.y = heading;
-    character.root.position.set(groundX+rideX,y-.015*size,groundZ);
+    const floor=typeof y==='function'?y(groundX+rideX):y;
+    character.root.position.set(groundX+rideX,floor-.015*size,groundZ+rideZ);
     character.root.scale.setScalar(size);
 
     const cell = f.game?.drag?.cell;

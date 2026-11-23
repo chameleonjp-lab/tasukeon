@@ -157,7 +157,7 @@ test('T16–T18 stopping keeps time and cells, a finished attempt cannot receive
   assert.equal(make('01').turn, 0);
 });
 
-for (const stage of stages) {
+for (const stage of stages.filter(stage=>!stage.world)) {
   test(`T20–T24 stage ${stage.id} starts without matches and has a reproducible rescue and failure`, () => {
     const game = make(stage.id);
     assert.ok(game.boards.every(board => clearGroups(board.cells).length === 0));

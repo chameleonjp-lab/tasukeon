@@ -89,7 +89,7 @@ export function createPresentation({cover,layout,stageArea,boardArea,motion,avai
       shownResult = result;
       outcome = 0;
     } else if (result) {
-      const duration = won ? rescueSeconds[game.stage.id] : 1.35;
+      const duration = won ? (rescueSeconds[game.stage.id] ?? 4.65) : 1.35;
       outcome = Math.min(1,outcome+dt/duration);
     }
     world.animate({game,progress,outcome,run:won ? outcome : 0,time:visualTime,dt,

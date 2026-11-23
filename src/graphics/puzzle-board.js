@@ -116,22 +116,25 @@ export function createPuzzleBoard(game) {
     for (const [key,part] of parts) if (key !== 'fragments') part.count = 0;
     game.boards.forEach((area,index) => {
       const cells = game.drag?.cells[index] ?? area.cells;
+      const inlets = (game.stage.waters ?? []).filter(w=>w.board===undefined ? index===0 : w.board===index)
+        .map(({from:[x,y]})=>({x,y}));
       cells.forEach((row,y) => row.forEach((value,x) => {
-        const col = area.x+x, px = cx(col), py = cy(y);
+        if (value === '-') return;
+        const col = area.x+x, globalY=area.y+y, px = cx(col), py = cy(globalY);
         put('sockets',px,py,-.15,cellWidth);
         if (!isPiece(value)) {
           put(value === '#' ? 'wall' : 'hole',px,py,-.04,cellWidth);
-          if (value === '.' && game.stage.id === '01' && hasWaterPath(cells,{x:0,y:0},{x,y})) {
+          if (value === '.' && inlets.some(from=>hasWaterPath(cells,from,{x,y}))) {
             put('water',px,py,-.035,cellWidth);
           }
           return;
         }
-        const held = game.drag?.cell.x === col && game.drag.cell.y === y;
+        const held = game.drag?.cell.x === col && game.drag.cell.y === globalY;
         const lift = held ? .16 : 0;
         const tilt = held ? -.14 : .052;
         put('tiles',px,py,.018+lift,cellWidth,1,1,tilt,0,hues[value][0]);
         put(value,px,py+.012,.219+lift,iconSize,iconSize,iconSize,tilt,held ? -.13 : -.035);
-        if (held || (!game.drag && cursor?.x === col && cursor?.y === y)) {
+        if (held || (!game.drag && cursor?.x === col && cursor?.y === globalY)) {
           put('grip',px,py,.182+lift,cellWidth,1,1,tilt);
         }
       }));
@@ -172,7 +175,7 @@ export function createPuzzleBoard(game) {
       sync();
     },
     burst(groups,time) {
-      fragments = groups.flatMap((group,index) => group.map(({x,y}) => ({x:x+game.boards[index].x,y})));
+      fragments = groups.flatMap((group,index) => group.map(({x,y}) => ({x:x+game.boards[index].x,y:y+game.boards[index].y})));
       burstAt = time;
       animate(time);
     },

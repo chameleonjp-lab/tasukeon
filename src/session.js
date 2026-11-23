@@ -7,7 +7,7 @@ export class Session {
     this.state = stage.initial();
     this.boards = createBoards(stage.boards);
     this.width = Math.max(...this.boards.map(board => board.x + board.width));
-    this.height = Math.max(...this.boards.map(board => board.height));
+    this.height = Math.max(...this.boards.map(board => board.y + board.height));
     this.phase = 'ready';
     this.turn = 0;
     this.elapsed = 0;
@@ -35,7 +35,8 @@ export class Session {
     if (this.phase !== 'playing' || !this.stage.limit || this.stage.clockStopped?.(this)) return;
     this.elapsed += Math.max(0, now - this.startedAt);
     this.startedAt = now;
-    if (this.elapsed >= this.stage.limit) this.end({ won: false, reason: this.stage.deadline });
+    this.stage.onTick?.(this);
+    if (!this.result && this.elapsed >= this.stage.limit) this.end({ won: false, reason: this.stage.deadline });
   }
 
   end(result) {
@@ -67,7 +68,7 @@ export class Session {
         drag.blocked = true;
         return true;
       }
-      swap(drag.cells[drag.boardIndex], drag.cell, next, board.x);
+      swap(drag.cells[drag.boardIndex], drag.cell, next, board);
       drag.cell = next;
       drag.moves++;
       return true;
@@ -91,7 +92,7 @@ export class Session {
       if (groups[i].length) refill(board);
     }
     this.turn++;
-    this.stage.clear(this, groups);
+    this.stage.clear(this, groups, drag.cell);
     if (!this.result) this.stage.advance?.(this);
     if (!this.result && !this.boards.some(hasAdjacentPair)) {
       this.end({ won: false, reason: '動かせる場所がありません。' });
