@@ -21,12 +21,9 @@ let keyboard = null;
 let keyHeld = false;
 let frame = 0;
 let shownPhase;
-let resultTime = 0;
 let savedResult = true;
 let sound = getSound();
 const localClears = new Set();
-const rescueDuration = 2800;
-const failureDuration = 1050;
 
 function button(label, action, css) {
   const el = document.createElement('button');
@@ -224,7 +221,7 @@ function showOverlay(phase) {
   $('overlay-title').focus({ preventScroll: true });
 }
 
-function phaseChanged(now) {
+function phaseChanged() {
   const { phase } = game;
   shownPhase = phase;
   $('pause').disabled = phase !== 'playing';
@@ -236,7 +233,6 @@ function phaseChanged(now) {
       localClears.add(game.stage.id);
       savedResult = saveClear(game.stage.id);
     }
-    resultTime = now;
     cancelInput();
     keyHeld = false;
     refreshBoard();
@@ -254,7 +250,7 @@ function phaseChanged(now) {
 function update(now) {
   if (!game) return;
   game.tick(now);
-  if (shownPhase !== game.phase) phaseChanged(now);
+  if (shownPhase !== game.phase) phaseChanged();
   const [objective, danger, raw] = status();
   const progress = Math.min(1, raw);
   const percent = String(Math.round(progress * 100));
@@ -266,11 +262,9 @@ function update(now) {
   }
   const sceneLabel = `救出場面。 ${objective}。 ${danger}`;
   if ($('scene').getAttribute('aria-label') !== sceneLabel) $('scene').setAttribute('aria-label', sceneLabel);
-  const duration = game.result?.won ? rescueDuration : failureDuration;
-  const outcome = game.result ? (motion.matches ? 1 : Math.min(1,Math.max(0,(now-resultTime)/duration))) : 0;
-  presentation.drawGame(progress,now,outcome);
-  const moving = game.phase === 'playing' ||
-    (!motion.matches && (game.phase === 'ready' || (game.phase === 'result' && outcome < 1)));
+  const showingResult = presentation.drawGame(progress,now);
+  const moving = game.phase === 'playing' || showingResult ||
+    (!motion.matches && (game.phase === 'ready' || game.phase === 'result'));
   if (moving) scheduleUpdate();
 }
 

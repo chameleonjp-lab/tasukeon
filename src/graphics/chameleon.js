@@ -144,6 +144,7 @@ function makeLeg(root, side) {
     b.ball(skin,[-.09,-.274,side*.045],[.067,.073,.07]);
   });
   const foot = group(shin,[-.09,-.286,side*.045]);
+  foot.name = side > 0 ? 'left foot' : 'right foot';
   build(foot,b=>{
     b.ball(palm,[.043,-.055,0],[.135,.065,.095]);
     for (const toe of [-1,1]) {
@@ -154,6 +155,43 @@ function makeLeg(root, side) {
   });
   return {leg,shin,foot,side};
 }
+
+const strideLength = .98;
+const stanceLength = .61;
+
+// Keep the sole level. The back sweep cancels ground travel while the foot is planted.
+function createFootPlacement() {
+  const goal = new THREE.Vector3(), axis = new THREE.Vector3(), bend = new THREE.Vector3();
+  const knee = new THREE.Vector3(), lowerDirection = new THREE.Vector3();
+  return ({leg,shin,foot,side},walk,stride,directionX,directionZ,duck) => {
+    const cycle = stride/strideLength+side*.25;
+    const phase = cycle-Math.floor(cycle);
+    const swing = clamp((phase-stanceLength)/(1-stanceLength));
+    const sweep = clamp(phase/stanceLength)-ease(swing);
+    const plantedTravel = strideLength*stanceLength*(.5-sweep)*walk;
+    const lift = Math.sin(swing*Math.PI)**2*.18*walk;
+    leg.position.y = .704-.16*duck-.087*walk;
+    goal.set(-.03+directionX*plantedTravel,.121+lift,side*.25+directionZ*plantedTravel);
+    axis.copy(goal).sub(leg.position);
+    const distance = Math.min(axis.length(),upperLength+lowerLength-.001);
+    axis.normalize();
+    const along = (upperLength**2-lowerLength**2+distance**2)/(2*distance);
+    const offset = Math.sqrt(Math.max(0,upperLength**2-along**2));
+    bend.set(1,0,0).addScaledVector(axis,-axis.x).normalize();
+    knee.copy(axis).multiplyScalar(along).addScaledVector(bend,offset);
+    leg.quaternion.setFromUnitVectors(upperRest[side],lowerDirection.copy(knee).normalize());
+    lowerDirection.copy(axis).multiplyScalar(distance).sub(knee).normalize();
+    foot.quaternion.copy(leg.quaternion).invert();
+    lowerDirection.applyQuaternion(foot.quaternion);
+    shin.quaternion.setFromUnitVectors(lowerRest[side],lowerDirection);
+    foot.quaternion.copy(leg.quaternion).multiply(shin.quaternion).invert();
+  };
+}
+
+const upperLength = Math.hypot(.10,.30,.045);
+const lowerLength = Math.hypot(.09,.286,.045);
+const upperRest = Object.fromEntries([-1,1].map(side=>[side,new THREE.Vector3(.10,-.30,side*.045).normalize()]));
+const lowerRest = Object.fromEntries([-1,1].map(side=>[side,new THREE.Vector3(-.09,-.286,side*.045).normalize()]));
 
 export function createChameleon(parent) {
   const root = group(parent);
@@ -188,9 +226,10 @@ export function createChameleon(parent) {
   const tail=makeTail(torso);
   const legs=[-1,1].map(side=>makeLeg(root,side));
   const arms=[-1,1].map(side=>makeArm(torso,side));
+  const placeFoot = createFootPlacement();
   return {
     root,
-    pose({time=0, walk=0, stride=0, danger=0, look=0, tilt=0, gesture=0, guard=0, crouch=0,
+    pose({time=0, walk=0, stride=0, directionX=1, directionZ=0, danger=0, look=0, tilt=0, gesture=0, guard=0, crouch=0,
       response=0, celebration=0, defeat=0}) {
       const breath = Math.sin(time*2.7);
       const flinch = Math.max(0,-response);
@@ -198,13 +237,14 @@ export function createChameleon(parent) {
       const recoil = Math.sin(defeat*Math.PI);
       const fear = danger*.50 + flinch*.37;
       const duck = clamp(crouch + defeat*.66 + flinch*.25);
-      torso.position.y = .81+.040*breath + .052*walk*Math.cos(stride*2)-duck*.33 + .12*cheers;
+      const gaitPhase = stride/strideLength*TAU;
+      torso.position.y = .81+.040*breath + .039*walk*Math.cos(gaitPhase*2)-duck*.33 + .12*cheers;
       torso.rotation.z = .075*breath - walk*.14 + fear*.16 - duck*.48 + recoil*.22;
       torso.rotation.y = -.14*Math.sin(time*1.76)*(1-walk);
       head.rotation.z = tilt + .083*Math.sin(time*2.0) + fear*.16 + cheers*.28 - defeat*.29;
       head.rotation.y = -.16 + look + .17*Math.sin(time*1.45);
       head.rotation.x = .10*Math.sin(time*1.9) + recoil*.14;
-      tail.rotation.z = .21*Math.sin(time*3.0) + walk*.19*Math.cos(stride) + cheers*.18 - defeat*.26;
+      tail.rotation.z = .21*Math.sin(time*3.0) + walk*.19*Math.cos(gaitPhase) + cheers*.18 - defeat*.26;
       tail.rotation.y = .28*Math.sin(time*1.65) + .20*recoil;
       for (const {turret,lid,side} of eyes) {
         turret.rotation.y = (side>0?.54:Math.PI-.54)+.23*Math.sin(time*1.8+side*.9);
@@ -213,22 +253,9 @@ export function createChameleon(parent) {
         lid.scale.y = Math.max(.08,1-.90*(ease(blink)-ease(reopen))-.32*defeat);
       }
       for (let i=0;i<2;i++) {
-        const phase = stride+i*Math.PI;
-        const {leg,shin,foot} = legs[i];
-        const swing = Math.sin(phase);
+        const swing = Math.sin(gaitPhase+i*Math.PI);
         const nearArm = i===1 ? gesture : -gesture*.21;
-        leg.rotation.z = walk*.60*swing - duck*.55;
-        shin.rotation.z = walk*.57*Math.max(0,-Math.cos(phase)) + duck*.95;
-        const thighAngle = leg.rotation.z;
-        const shinAngle = thighAngle + shin.rotation.z;
-        const toeAngle = walk*.18*swing;
-        foot.rotation.z = toeAngle-shinAngle;
-        // Calibrate against the ankle chain and the front of the sole so a planted foot stays on the floor.
-        const ankleHeight = .10*Math.sin(thighAngle)-.30*Math.cos(thighAngle)
-          -.09*Math.sin(shinAngle)-.286*Math.cos(shinAngle);
-        const soleHeight = .157*Math.sin(toeAngle)-.108*Math.cos(toeAngle);
-        const lift = .14*walk*Math.max(0,-Math.cos(phase));
-        leg.position.y = .013-ankleHeight-soleHeight+lift;
+        placeFoot(legs[i],walk,stride,directionX,directionZ,duck);
         arms[i].rotation.z = -walk*.70*swing + nearArm + guard + fear*.74 + cheers*1.49 + recoil*.38;
         arms[i].rotation.x = (i===0?1:-1)*(.12+.14*Math.sin(time*2.1)+guard*.48+cheers*.34);
       }

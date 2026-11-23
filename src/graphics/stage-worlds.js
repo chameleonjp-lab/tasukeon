@@ -1,6 +1,7 @@
 import { THREE, TAU, build, group, profile, ease, mix, clamp, enamel, luminous } from './mesh.js';
 import { brickWall, fern, flowers, gate, grotto, lantern, ledge, lightScene, liquid, mountains } from './scenery.js';
 import { createChameleon } from './chameleon.js';
+import { createPerformer, walkProgress } from './performer.js';
 import { robotSwitches, robotTrack } from '../stages.js';
 
 function follow(value,target,dt,snap) {
@@ -28,50 +29,15 @@ function movingParticles(parent,name,count,color,radius) {
   };
 }
 
-// A step stays on the current platform. Gestures turn toward the threat or device.
-const gestures = {
-  home: t => ({look:-.44, tilt:.14, gesture:.78+.60*Math.sin(t*5.4)}),
-  drain: t => ({look:-.41+.31*Math.sin(t*1.35),tilt:-.28+.29*Math.cos(t*1.9),gesture:.55+.41*Math.sin(t*2.3)}),
-  well: t => ({look:-.25+.30*Math.sin(t*1.35),tilt:.37+.27*Math.sin(t*2.0),gesture:.66+.43*Math.cos(t*2.6)}),
-  depot: t => ({look:-.69+.23*Math.cos(t*1.65),tilt:-.20+.13*Math.sin(t*2.7),gesture:.49+.35*Math.sin(t*2.35)}),
-  hall: t => ({look:-.26-.23*Math.sin(t*1.7),tilt:.45+.19*Math.cos(t*2.5),guard:.49+.33*Math.sin(t*2.2)}),
-  canyon: t => ({look:-.24+.15*Math.sin(t*1.5),tilt:.17*Math.cos(t*2.6),guard:.45+.37*Math.sin(t*3.6)}),
-};
-
-function stand(character,f,{x,y,z=0,size=.80,angle=-.38,distance=0,step=0,crouch=0,action,pace=0}) {
-  const t = f.time;
-  const cycle = t*.23;
-  const turn = cycle%1;
-  const excursion = (1-Math.cos(turn*TAU))*.5;
-  const failure = f.failed ? (f.outcome ?? 0) : 0;
-  const activity = f.reduced ? 0 : (1-ease(f.run*3.2))*(1-ease(failure*2.5));
-  const idleWalk = Math.abs(Math.sin(turn*TAU))*.83*activity;
-  const travel = (2*Math.floor(cycle)+(turn<.5 ? excursion : 2-excursion))*Math.abs(pace);
-  const walk = Math.min(1,Math.sin(Math.PI*step)*3.2);
-  const walkingStride = step>0 ? distance*4.3/size : travel*20/size;
-  const motion = gestures[action](t);
-  const wave = key => (motion[key] ?? 0)*activity*Math.max(.25,1-idleWalk*.6);
-  const recoiling = Math.sin(Math.PI*failure)*.12;
-  character.root.position.set(x+pace*excursion*activity,y-.015*size,z+recoiling);
-  character.root.rotation.y = angle + activity*(-.37*Math.sin(turn*TAU) + .17*Math.sin(t*1.73));
-  character.root.scale.setScalar(size);
-  character.pose({
-    time:t,walk:f.reduced ? 0 : Math.max(walk,idleWalk), stride:walkingStride,
-    danger:f.progress, look:wave('look'),tilt:wave('tilt'),gesture:wave('gesture'),guard:wave('guard'),crouch,
-    response:f.response ?? 0,defeat:ease(failure),
-    celebration:f.won ? ease((f.run-.87)/.13)*(.66+.20*Math.sin(t*5)) : 0,
-  });
-}
-
-function home(scene,character) {
+function home(scene,perform) {
   const water=grotto(scene);
   return f=>{
     water(-.86,f.time);
-    stand(character,f,{x:-.30,y:0,z:.24,size:1.06,angle:-.65,action:'home',pace:.68});
+    perform(f,{x:-.30,y:0,z:.24,size:1.06,angle:-.65,action:'home',pace:.68});
   };
 }
 
-function drain(scene,character) {
+function drain(scene,perform) {
   mountains(scene);
   build(scene,b=>{
     ledge(b,2.36,.28,-.12,4.60,2.32);
@@ -132,14 +98,13 @@ function drain(scene,character) {
       drop.position.set(-2.48+Math.cos(angle)*spread,height,-.72+Math.sin(angle)*spread);
       drop.scale.set(1-t*.42,splash ? .90 : 1.65,1-t*.42);
     });
-    const step=ease(f.run);
-    open(ease(f.run*2.3));
-    stand(character,f,{x:.83+step*2.43,y:.285,z:.28-step*.32,size:.82,distance:step*2.43,action:'drain',pace:.57,
-      step});
+    open(ease(f.run*3.2));
+    perform(f,{x:.83,y:.285,z:.28,exitX:3.26,exitZ:-.04,size:.82,action:'drain',pace:.57,
+      step:walkProgress(f.run,.21,.90)});
   };
 }
 
-function well(scene,character,camera) {
+function well(scene,perform,camera) {
   const baseEyeY=camera.position.y;
   // Section through the masonry leaves the front of the well open.
   build(scene,b=>{
@@ -167,6 +132,7 @@ function well(scene,character,camera) {
     for(let i=0;i<7;i++) {
       b.box(i%2?'#b58554':'#c19866',[-.84+i*.28,-.072,.06],[.267,.15,1.04]);
     }
+    b.box('#c39a65',[1.08,-.058,.06],[.32,.12,.90]);
     for(const z of [-.31,.41]) b.box('#72553e',[0,-.20,z],[2,.12,.15]);
     for(const x of [-.81,.81]) {
       b.cylinder('#c7ab6d',[x,.05,.46],.069,.083,.11);
@@ -194,11 +160,11 @@ function well(scene,character,camera) {
     const count=f.game.state.balloons;
     height=follow(height,count,f.dt,f.snap || f.run===1);
     const top=-.47+height*.4375;
-    const swayWeight = (1-ease(f.run*2.5))*(1-ease(f.outcome ?? 0));
+    const swayWeight = 1-ease(f.run/.26);
     const bob = .077*Math.sin(f.time*3.8)*swayWeight;
     const sweep = .105*Math.sin(f.time*2.4)*swayWeight;
     camera.position.y=baseEyeY+height*.40;
-    const step=ease((f.run-.20)/.76);
+    const step=walkProgress(f.run,.29,.92);
     platform.position.set(.03+sweep,top+bob,.15);
     for(const [i,balloon] of balloons.entries()){
       const inflation=clamp(height-i);
@@ -209,8 +175,8 @@ function well(scene,character,camera) {
     }
     surface(mix(-1.42,top-.022,f.progress),f.time);
     open(ease(f.run*2));
-    stand(character,f,{x:-.15+step*3.0+sweep*(1-step),y:mix(top+bob,1.28,step),z:.31-step*.45,size:.68,
-      distance:step*3.0,action:'well',pace:.29,step});
+    perform(f,{x:-.15,y:step>0 ? 1.28 : top+bob,z:.31,rideX:sweep,exitX:2.85,exitZ:-.14,
+      size:.68,action:'well',pace:.29,step});
   };
 }
 
@@ -223,7 +189,7 @@ const numberLines=[
   [[[-.07,.12],[.08,.12]],[[.08,.12],[.08,-.12]],[[-.055,0],[.08,0]],[[-.07,-.12],[.08,-.12]]],
 ];
 
-function depot(scene,character) {
+function depot(scene,perform) {
   build(scene,b=>{
     ledge(b,0,-.02,0,8.5,4.98,false,.58);
     brickWall(b,0,-.1,-2.6,9,4,['#a59b84','#918f80','#a5a390']);
@@ -314,14 +280,13 @@ function depot(scene,character) {
       }
       pivot.rotation.y=follow(pivot.rotation.y,-turns[i]*Math.PI/2,f.dt,f.snap);
     });
-    open(f.run);
-    const step=ease((f.run-.14)/.80);
-    stand(character,f,{x:1.90+step*1.44,y:.045,z:.39-step*.42,size:.61,
-      distance:step*1.44,action:'depot',pace:.35,step});
+    open(ease(f.run*2.1));
+    perform(f,{x:1.90,y:.045,z:.39,exitX:3.34,exitZ:-.03,size:.61,action:'depot',pace:.35,
+      step:walkProgress(f.run,.36,.91)});
   };
 }
 
-function hall(scene,character) {
+function hall(scene,perform) {
   build(scene,b=>{
     ledge(b,0,0,.02,8.8,3.2,false,1.14);
     brickWall(b,0,0,-1.86,9,7,['#909b8a','#a1a792','#899988']);
@@ -381,14 +346,13 @@ function hall(scene,character) {
     latch.position.y=heights[1]+.13;
     latch.position.x=mix(.40,.04,ease(f.run*3));
     open(ease(f.run*2));
-    const step=ease((f.run-.16)/.82);
     const crouch=clamp((1.70-Math.min(...heights))/.48);
-    stand(character,f,{x:-.48+step*4.12,y:.015,z:.27-step*.19 + (f.failed ? ease(f.outcome ?? 0) : 0),size:.68,distance:step*4.12,action:'hall',pace:.57,
-      step,crouch});
+    perform(f,{x:-.48,y:.015,z:.27,exitX:3.64,exitZ:.08,size:.68,action:'hall',pace:.57,
+      step:walkProgress(f.run,.22,.92),crouch,retreat:[.40,.96]});
   };
 }
 
-function canyon(scene,character) {
+function canyon(scene,perform) {
   mountains(scene,true);
   build(scene,b=>{
     ledge(b,-2.77,.20,-.08,3.28,2.62,false,2.46);
@@ -418,7 +382,7 @@ function canyon(scene,character) {
     },enamel);
     return pivot;
   });
-  const bridge=group(scene,[-1.16,.19,.03]);
+  const bridge=group(scene,[-1.16,.13,.03]);
   bridge.name='drawbridge';
   build(bridge,b=>{
     for(let i=0;i<10;i++) {
@@ -481,11 +445,10 @@ function canyon(scene,character) {
       puff.scale.setScalar((1-age)*(.31+.63*Math.sin(age*Math.PI*.86))*(.7+i%3*.28));
     });
     lava(-1.52,f.time);
-    bridge.rotation.z=mix(1.31+(burn ? .037*Math.sin(f.time*3.7) : 0),0,ease(f.run/.35));
+    bridge.rotation.z=mix(1.31+(burn ? .037*Math.sin(f.time*3.7) : 0),0,ease(f.run/.29));
     open(ease(f.run*1.7));
-    const step=ease((f.run-.35)/.65);
-    stand(character,f,{x:-2.16+step*5.16,y:.22,z:.13-step*.15,size:.76,distance:step*5.16,action:'canyon',pace:-.65,
-      step});
+    perform(f,{x:-2.16,y:.22,z:.13,exitX:3,exitZ:-.02,size:.76,action:'canyon',pace:-.65,
+      step:walkProgress(f.run,.29,.93)});
   };
 }
 
@@ -506,7 +469,7 @@ export function createWorld(id) {
   const camera=new THREE.OrthographicCamera(-1,1,1,-1,.1,60);
   camera.position.set(...layout.eye);
   camera.lookAt(...layout.target);
-  const animate=layout.build(scene,character,camera);
+  const animate=layout.build(scene,createPerformer(character),camera);
   return {
     scene,camera,
     animate(frame) { animate(frame.reduced ? {...frame,time:0,response:0} : frame); },
