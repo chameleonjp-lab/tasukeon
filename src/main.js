@@ -25,6 +25,8 @@ let resultTime = 0;
 let savedResult = true;
 let sound = getSound();
 const localClears = new Set();
+const rescueDuration = 2800;
+const failureDuration = 1050;
 
 function button(label, action, css) {
   const el = document.createElement('button');
@@ -264,16 +266,20 @@ function update(now) {
   }
   const sceneLabel = `救出場面。 ${objective}。 ${danger}`;
   if ($('scene').getAttribute('aria-label') !== sceneLabel) $('scene').setAttribute('aria-label', sceneLabel);
-  const elapsedResult = game.phase === 'result' ? Math.max(0,now-resultTime) : 0;
-  const settled = game.phase === 'result' && (motion.matches || elapsedResult >= 1600);
-  const run = game.result?.won ? (settled ? 1 : elapsedResult/1600) : 0;
-  presentation.drawGame(progress,now,run,settled);
-  if (!frame && graphicsAvailable && (game.phase === 'playing' || (game.phase === 'result' && !settled)) && !document.hidden) {
-    frame = requestAnimationFrame(time => {
-      frame = 0;
-      update(time);
-    });
-  }
+  const duration = game.result?.won ? rescueDuration : failureDuration;
+  const outcome = game.result ? (motion.matches ? 1 : Math.min(1,Math.max(0,(now-resultTime)/duration))) : 0;
+  presentation.drawGame(progress,now,outcome);
+  const moving = game.phase === 'playing' ||
+    (!motion.matches && (game.phase === 'ready' || (game.phase === 'result' && outcome < 1)));
+  if (moving) scheduleUpdate();
+}
+
+function scheduleUpdate() {
+  if (frame || !graphicsAvailable || document.hidden) return;
+  frame = requestAnimationFrame(time => {
+    frame = 0;
+    update(time);
+  });
 }
 
 function onCommit(groups) {
@@ -281,7 +287,7 @@ function onCommit(groups) {
   refreshBoard();
   if (groups) {
     const count = groups.reduce((sum, group) => sum + group.length, 0);
-    presentation.burst(groups);
+    presentation.react(groups,count);
     if (!game.result) {
       audio.play(count ? 'clear' : 'move');
       let message = count ? `${count} 個消えた！` : '消えなかった。次の手でつなごう。';
@@ -346,7 +352,10 @@ document.addEventListener('visibilitychange', () => {
     pause();
     audio.stop();
     stopFrame();
-  } else if (game?.phase === 'result') update(performance.now());
+  } else if (game?.phase === 'ready' || game?.phase === 'result') scheduleUpdate();
+});
+motion.addEventListener('change', () => {
+  if (game && !document.hidden) update(performance.now());
 });
 window.addEventListener('pagehide', () => {
   pause();
@@ -354,7 +363,10 @@ window.addEventListener('pagehide', () => {
   audio.stop();
 });
 window.addEventListener('pageshow', event => {
-  if (event.persisted && !$('select').hidden) renderStageList();
+  if (!event.persisted) return;
+  if (!$('select').hidden) renderStageList();
+  if (game?.phase === 'ready' || game?.phase === 'result') scheduleUpdate();
+  else if (!$('home').hidden) presentation.resumeHome();
 });
 window.addEventListener('storage', event => {
   if (affectsClears(event.key) && !$('select').hidden) renderStageList();
