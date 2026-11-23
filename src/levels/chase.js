@@ -2,24 +2,36 @@ import { area, at, byColumn, byRow, finish, makeStage, puzzle, sequence } from '
 
 export const chaseLevels = [
   makeStage({
-    id:'21',title:'かにを貝殻で誘導する',place:'貝殻の砂浜',turns:7,
-    desc:'貝殻の音でかにを誘導しよう。右の出口を使うので、まず「左」を消す。',
+    id:'21',title:'かにを貝殻で誘導する',place:'貝殻の砂浜',turns:11,
+    desc:'「中」でかにの注意を引き、次の手から「左」で誘導する。離れたら「門」へ。「右」を鳴らすとかにが戻る。',
     boards:[puzzle(2121,5,5)],
-    controls:[at('left','左',0,2),at('middle','中',2,4),at('right','右',4,2)],
-    initial:()=>({lure:'middle',separation:0}),
+    controls:[at('left','左',0,2),at('middle','中',2,4),at('right','右',4,2),at('gate','門',4,0)],
+    initial:()=>({lure:'middle',attention:false,separation:0}),
     hand(g,fire) {
-      const heard=[...fire].at(-1);
-      if (heard) g.state.lure=heard;
+      const s=g.state;
+      if(fire.has('right')){
+        s.lure='right';
+        s.attention=false;
+      } else if(s.lure==='left' && s.separation>=2 && fire.has('gate')){
+        s.values.gate=1;
+        finish(g,'かにが左の貝殻に気を取られている間に、右の門を開けた！');
+      } else if(s.attention && fire.has('left')) s.lure='left';
+      else if(fire.has('middle')){
+        s.lure='middle';
+        s.attention=true;
+      }
     },
     advance(g) {
       const s=g.state;
-      s.values={left:Number(s.lure==='left'),right:Number(s.lure==='right'),middle:Number(s.lure==='middle')};
-      s.separation=Math.max(0,s.separation+(s.lure==='left'?1:-1));
-      if (s.separation>=2) finish(g,'かにが左の貝殻へ向かい、右の出口が空いた！');
-      else if (s.lure==='right' && g.turn>=3) g.end({won:false,reason:'かにが右の出口へ来てしまった。'});
+      s.values={left:Number(s.lure==='left'),right:Number(s.lure==='right'),middle:Number(s.attention&&s.lure==='middle')};
+      s.separation=s.lure==='left'?Math.min(2,s.separation+1):0;
+      if(s.lure==='right' && g.turn>=3) g.end({won:false,reason:'かにが右の出口へ来てしまった。'});
     },
-    status:(g,clock,p)=>[`かにの向き ${{left:'左',middle:'中央',right:'右'}[g.state.lure]}　右から脱出`,clock,p],
-    world:{theme:'beach',hazard:'crab',props:[['shell','left'],['shell','middle'],['shell','right']]},
+    status:(g,clock,p)=>{
+      const s=g.state;
+      return [s.lure==='left'?s.separation>=2?'離れた今のうちに「門」':'かにが左へ移動中':s.attention?'「左」で出口から遠ざけよう':'「中」でかにの注意を引こう',clock,p];
+    },
+    world:{theme:'beach',hazard:'crab',props:[['shell','left'],['shell','middle'],['shell','right'],['shutter','gate']]},
   }),
   sequence({
     id:'22',title:'二つの通路を行き来する見張り',place:'照明のある地下通路',turns:10,
@@ -82,24 +94,16 @@ export const chaseLevels = [
     steps:['a','a','b'],win:'後ろの台車をかわし、待避線から出口へ戻れた！',
     world:{theme:'mine',hazard:'cart',props:[['rail','a',2],['trolley'],['rail','b']]},
   }),
-  makeStage({
-    id:'28',title:'回転扉で道をずらす',place:'十字路の回転室',turns:6,
-    desc:'各腕を消すと、その側へ90度。開口部「←」を「↑」か「→」へ向けてブラシを遮ろう。',
+  sequence({
+    id:'28',title:'回転扉で道をずらす',place:'十字路の回転室',turns:9,
+    desc:'先に下腕でブラシを下へ流す。次は右腕で待避し、最後は上腕で出口につなごう。',
     boards:[puzzle(2828,7,7,{mask:['--***--','--***--','*******','*******','*******','--***--','--***--']})],
-    controls:[area('up','上腕',0,byRow(0,1)),area('down','下腕',0,byRow(5,6)),
-      area('left','左腕',0,byColumn(0,1)),area('right','右腕',0,byColumn(5,6))],
+    controls:[area('down','下腕',0,byRow(5,6)),area('right','右腕',0,byColumn(5,6)),area('up','上腕',0,byRow(0,1))],
+    steps:['down','right','up'],
     initial:()=>({door:2}),
-    hand(g,fire) {
-      const dest=['right','down','left','up'].findIndex(key=>fire.has(key));
-      if(dest<0) return;
-      const s=g.state;
-      const offset=(dest-s.door+4)%4;
-      s.door=(s.door+(offset===0?0:offset===3?3:1))%4;
-      s.values.door=s.door;
-      if(s.door===0 || s.door===3) finish(g,'ブラシ側を閉じ、安全な出口を向けた！');
-    },
-    status:(g,clock,p)=>[`開口部 ${['→','↓','←','↑'][g.state.door]}`,clock,p],
-    world:{theme:'tower',hazard:'brush',props:[['rotor','door',4]]},
+    onStep(g,key) { g.state.door={down:1,right:0,up:3}[key]; },
+    win:'ブラシの通り道をずらし、上の出口へ着いた！',
+    world:{theme:'tower',hazard:'brush',props:[['rotor','right'],['rail','down'],['shutter','up']]},
   }),
   makeStage({
     id:'29',title:'ランタンで虫の群れをそらす',place:'夕暮れの池と小舟',turns:10,

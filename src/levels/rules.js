@@ -127,11 +127,17 @@ export function collect(spec) {
   });
 }
 
+export function channelIsOpen(game, {board=0,from,to}) {
+  return hasWaterPath(game.boards[board].cells,coord(from),coord(to));
+}
+
+export function readChannels(game, waters) {
+  for (const route of waters) game.state.values[route.key]=Number(channelIsOpen(game,route));
+}
+
 export function channels(spec) {
   const test=game=>{
-    for (const {board=0,from,to,key} of spec.waters) {
-      game.state.values[key] = Number(hasWaterPath(game.boards[board].cells,coord(from),coord(to)));
-    }
+    readChannels(game,spec.waters);
     if (spec.onChannel?.(game)===false) return;
     const unlocked = !spec.when || spec.when(game);
     const values = spec.waters.map(({key})=>game.state.values[key]);

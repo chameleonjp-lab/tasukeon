@@ -91,7 +91,7 @@ function track(scene,x,y,z,width=.94) {
 function crossings(scene,stage,palette) {
   floor(scene,-2.91,ground,2.79,palette);
   floor(scene,2.91,ground,2.79,palette);
-  const sections=stage.id==='19'?2:3;
+  const sections=3;
   const width=3.07/sections;
   const boards=[];
   for(let i=0;i<sections;i++){
@@ -108,7 +108,7 @@ function crossings(scene,stage,palette) {
     boards.push(deck);
   }
   const keys={
-    '11':['ice1','ice2','ice3'],'16':['left',null,'right'],'19':['left','right'],'49':['bridge','bridge','bridge'],
+    '11':['ice1','ice2','ice3'],'16':['left',null,'right'],'19':['left','middle','right'],'49':['bridge','bridge','bridge'],
   }[stage.id];
   let openings=boards.map(()=>0);
   return f=>{
@@ -301,7 +301,7 @@ export function createLevelWorld(stage) {
   });
   const hazardStep=stageHazard(scene,hazard,{field,dockRoom});
   const moveProp=props.map((prop,i)=>{
-    const x=field==='dock' ? -2.93 : props.length===1 ? .35 : mix(-2.93,2.72,i/(props.length-1));
+    const x=field==='dock' ? (prop[0]==='rope' ? .86 : -2.93) : props.length===1 ? .35 : mix(-2.93,2.72,i/(props.length-1));
     const y=field==='dock'&&x<0 ? dockRoom : highFields.has(field)&&x>1 ? exitY : ground;
     return stageProp(scene,prop,x,y,-1.34-(i%2)*.21);
   });
