@@ -9,8 +9,7 @@ const themes = {
   '42': {sky:'#eba878', fog:'#c48675', sun:'#ffdf9e', bounce:'#bd9caf', ground:'#925949'},
 };
 
-export function lightScene(scene, id) {
-  const t=themes[id];
+export function lightScene(scene, id, t=themes[id]) {
   scene.background=new THREE.Color(t.sky);
   scene.fog=new THREE.Fog(t.fog,14,35);
   scene.add(new THREE.HemisphereLight('#fff5d7',t.ground,1.42));

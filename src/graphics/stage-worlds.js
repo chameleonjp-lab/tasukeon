@@ -3,6 +3,8 @@ import { brickWall, fern, flowers, gate, grotto, lantern, ledge, lightScene, liq
 import { createChameleon } from './chameleon.js';
 import { createPerformer, walkProgress } from './performer.js';
 import { robotSwitches, robotTrack } from '../stages.js';
+import { expandedLevels } from '../levels/index.js';
+import { createLevelWorld } from './level-worlds.js';
 
 function follow(value,target,dt,snap) {
   return snap ? target : mix(value,target,1-Math.exp(-13*dt));
@@ -462,6 +464,8 @@ const layouts={
 };
 
 export function createWorld(id) {
+  const extra=expandedLevels.find(stage=>stage.id===id);
+  if(extra) return createLevelWorld(extra);
   const layout=layouts[id];
   const scene=new THREE.Scene();
   lightScene(scene,id);

@@ -1,4 +1,5 @@
 import { hasWaterPath } from './board.js';
+import { expandedLevels } from './levels/index.js';
 
 const refillOrder = 'DBCAABDCACBDBAACDBBDACBCADCABBCDDBAC';
 const split = (left, right, columns) => [
@@ -18,8 +19,9 @@ const clearedAt = (groups, board, x, y) => groups[board].some(cell => cell.x ===
 const won = reason => ({ won: true, reason });
 const lost = reason => ({ won: false, reason });
 
-export const stages = [
+const originalStages = [
   {
+    waters: [{ from:[0,0],to:[2,6],board:0 }],
     id: '01', title: '曲がり排水路', place: '苔むした水路', icon: 'water', limit: 30_000,
     short: '穴をつなげて、水を逃がそう。',
     instructions: '左上の水入口と下の排水口を、上下左右につながる穴で結ぼう。消したマスは穴になり、水は30秒で足場に届く。',
@@ -123,3 +125,5 @@ export const stages = [
     deadline: '消火が間に合わず、火の粉が足場まで届いた。',
   },
 ];
+
+export const stages = [...originalStages,...expandedLevels].sort((a,b)=>a.id.localeCompare(b.id));

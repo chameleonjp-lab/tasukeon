@@ -8,6 +8,7 @@ import { affectsClears, affectsSound, getClear, getSound, saveClear, saveSound }
 
 const $ = id => document.getElementById(id);
 const names = { A: '葉', B: 'しずく', C: '星', D: 'ひし形', E: '花', F: '輪' };
+const chapterNames = ['流れを変える','足場を作る','追手をかわす','装置を動かす','仕掛けをつなぐ'];
 const screens = ['home', 'help', 'select', 'play'];
 const audio = createAudio();
 const board = $('board');
@@ -16,6 +17,7 @@ let graphicsAvailable = true;
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 let game;
 let stageIndex;
+let chapter = 0;
 let cells = [];
 let keyboard = null;
 let keyHeld = false;
@@ -43,13 +45,22 @@ function updateSound() {
 function renderStageList() {
   const saved = stages.map(stage => getClear(stage.id) || localClears.has(stage.id));
   $('progress').textContent = `救出済み ${saved.filter(Boolean).length} / ${stages.length}`;
-  $('stage-list').replaceChildren(...stages.map((stage, index) => {
+  const first = chapter*10;
+  $('chapters').replaceChildren(...chapterNames.map((name,index)=>{
+    const tab=button(name,'chapter','quiet');
+    tab.dataset.index=index;
+    tab.setAttribute('aria-pressed',String(chapter===index));
+    return tab;
+  }));
+  $('chapter-title').textContent = `${first+1}〜${Math.min(first+10,stages.length)}　${chapterNames[chapter]}`;
+  $('stage-list').replaceChildren(...stages.slice(first,first+10).map((stage, offset) => {
+    const index=first+offset;
     const card = button('', 'stage', 'stage-card');
     card.dataset.index = index;
     const icon = document.createElement('span');
     icon.className = 'stage-icon';
     icon.setAttribute('aria-hidden', 'true');
-    icon.textContent = String(index+1).padStart(2,'0');
+    icon.textContent = stage.id;
     const copy = document.createElement('span');
     const title = document.createElement('strong');
     title.className = 'stage-title';
@@ -107,12 +118,13 @@ function openStage(index) {
   cancelInput();
   audio.stop();
   stageIndex = index;
+  chapter = Math.floor(index/10);
   game = new Session(stages[index]);
   shownPhase = undefined;
   keyboard = null;
   keyHeld = false;
   savedResult = true;
-  $('level-number').textContent = `ステージ ${index + 1} / ${stages.length}`;
+  $('level-number').textContent = `ステージ ${game.stage.id} / ${stages.length}`;
   $('level-title').textContent = game.stage.title;
   $('scene-chip').textContent = game.stage.place;
   $('ready-text').textContent = game.stage.instructions;
@@ -135,13 +147,15 @@ function buildBoard() {
   });
   $('board-labels').replaceChildren(...labels);
   cells = game.boards.flatMap((area, index) => area.cells.flatMap((row, y) =>
-    row.map((value, x) => {
+    row.flatMap((value, x) => {
+      if (value === '-') return [];
+      const globalY = area.y+y;
       const el = document.createElement('div');
       el.className = 'cell';
       el.style.gridColumn = area.x + x + 1;
-      el.style.gridRow = y + 1;
+      el.style.gridRow = globalY+1;
       el.setAttribute('aria-hidden', 'true');
-      const mark = marks.get(`${area.x + x},${y}`);
+      const mark = marks.get(`${area.x + x},${globalY}`);
       if (mark) {
         const label = document.createElement('span');
         label.className = 'tile-mark';
@@ -149,7 +163,7 @@ function buildBoard() {
         label.textContent = mark.text;
         el.append(label);
       }
-      return { el, index, x, y, globalX: area.x + x, value: null };
+      return { el, index, x, y, globalY, globalX: area.x + x, value: null };
     })));
   board.replaceChildren(...cells.map(cell => cell.el));
 }
@@ -157,14 +171,14 @@ function buildBoard() {
 function refreshBoard() {
   if (!game) return;
   for (const cell of cells) {
-    const { el, index, x, y, globalX } = cell;
+    const { el, index, x, y, globalX, globalY } = cell;
     const value = (game.drag?.cells[index] ?? game.boards[index].cells)[y][x];
     if (value !== cell.value) {
       cell.value = value;
       el.dataset.piece = value;
     }
-    const dragged = game.drag?.cell.x === globalX && game.drag?.cell.y === y;
-    const selected = keyboard?.x === globalX && keyboard?.y === y;
+    const dragged = game.drag?.cell.x === globalX && game.drag?.cell.y === globalY;
+    const selected = keyboard?.x === globalX && keyboard?.y === globalY;
     el.dataset.drag = String(dragged);
     el.dataset.key = String(selected);
   }
@@ -174,6 +188,7 @@ function refreshBoard() {
 function status() {
   const { stage, state, elapsed, turn } = game;
   const remaining = stage.limit ? Math.max(0, Math.ceil((stage.limit - elapsed) / 1000)) : 0;
+  if (stage.status) return stage.status(game);
   switch (stage.id) {
     case '01':
       return ['入口「入」から排水口「排」へ', `残り ${remaining} 秒`, elapsed / stage.limit];
@@ -319,6 +334,11 @@ document.addEventListener('click', event => {
     case 'help':
     case 'select': leave(element.dataset.action); break;
     case 'graphics-retry': presentation.retry(); break;
+    case 'chapter':
+      chapter = Number(element.dataset.index);
+      renderStageList();
+      $('chapters').children[chapter].focus({preventScroll:true});
+      break;
     case 'stage': openStage(Number(element.dataset.index)); break;
     case 'start':
     case 'resume':
@@ -385,7 +405,7 @@ board.addEventListener('keydown', event => {
   if (!keyboard || pieceAt(game.boards, keyboard.x, keyboard.y) === -1) {
     const first = cells.find(cell => isPiece(cell.value));
     if (!first) return;
-    keyboard = { x: first.globalX, y: first.y };
+    keyboard = { x: first.globalX, y: first.globalY };
   }
   if (event.key in deltas) {
     const [dx, dy] = deltas[event.key];
@@ -413,7 +433,7 @@ board.addEventListener('keydown', event => {
     if (keyHeld && game.drag) onCommit(game.commit(performance.now()));
     else keyHeld = game.begin({ x: keyboard.x + .5, y: keyboard.y + .5 });
   }
-  const cell = cells.find(cell => cell.globalX === keyboard.x && cell.y === keyboard.y);
+  const cell = cells.find(cell => cell.globalX === keyboard.x && cell.globalY === keyboard.y);
   board.setAttribute('aria-description', `左から ${keyboard.x + 1}、上から ${keyboard.y + 1}、${names[cell?.value] ?? '穴'}`);
   refreshBoard();
 });

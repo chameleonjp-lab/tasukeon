@@ -66,6 +66,10 @@ button span { pointer-events: none; }
 .help-list li::marker { color: var(--gold); font-weight: 900; }
 .help-list p { margin: 6px 0 0; font-size: 14px; color: var(--quiet); line-height: 1.6; }
 .progress { margin: 4px 0 12px; color: #dce6b1; font-weight: 750; font-size: 13px; }
+.chapters { display: flex; gap: 5px; flex-wrap: wrap; }
+.chapters .quiet { font-size: 11px; min-height: 38px; padding-inline: 8px; }
+.chapters .quiet[aria-pressed="true"] { color: #18291e; background: #d9ed94; }
+.chapter-title { font-size: 15px; margin: 14px 0 8px; }
 .stage-list { display: grid; gap: 8px; }
 .stage-card {
   display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: 10px;
@@ -101,7 +105,7 @@ button span { pointer-events: none; }
 .board {
   display: grid; grid-template-columns: repeat(var(--cols, 5), 1fr);
   grid-template-rows: repeat(var(--rows, 7), 1fr);
-  --cell-height: 44px; height: calc(var(--rows, 7) * var(--cell-height)); position: relative;
+  --cell-height: clamp(27px, calc((100svh - 424px) / var(--rows)), 44px); height: calc(var(--rows, 7) * var(--cell-height)); position: relative;
   outline: 1px solid #486650; outline-offset: -1px;
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }

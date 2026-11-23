@@ -45,7 +45,7 @@ test('the chameleon keeps its planted foot still as its body walks and alternate
 });
 
 test('all five scenes respond to the actual state and model a route to the exit',() => {
-  for (const stage of stages) {
+  for (const stage of stages.filter(stage=>!stage.world)) {
     const game = makeGame(stage.id);
     const world = createWorld(stage.id);
     world.resize(2.2);
@@ -152,7 +152,7 @@ test('waiting before the first hand animates the chameleon and one device in eve
 
 test('walking starts from the visible location and completes each route without a position jump',() => {
   const dt = 1/30;
-  for (const stage of stages) {
+  for (const stage of stages.filter(stage=>!stage.world)) {
     const game = makeGame(stage.id);
     const world = createWorld(stage.id);
     const actor = world.scene.getObjectByName('chameleon');
