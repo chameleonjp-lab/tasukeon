@@ -1,4 +1,5 @@
 import { TAU, clamp, ease, mix } from './mesh.js';
+import { strideLength } from './chameleon.js';
 
 // Pace on the current platform while watching the relevant part of the stage.
 const gestures = {
@@ -20,7 +21,7 @@ export function walkProgress(value,start,end=1) {
 }
 
 export function createPerformer(character) {
-  let groundX, groundZ, heading;
+  let groundX, groundZ, heading, anchorX, anchorZ;
   let start = null, stride = 0, walk = 0, directionX = 1, directionZ = 0;
   let attention = 0, boardLook = 0, boardTilt = 0, idleOffset = 0;
 
@@ -28,10 +29,17 @@ export function createPerformer(character) {
     x,y,z=0,size=.80,angle=-.38,action,pace=0,rideX=0,rideZ=0,crouch=0,step=0,exitX=x,exitZ=z,retreat=null,
   }) => {
     const t = f.time;
+    const blend = 1-Math.exp(-12*f.dt);
     const ending = f.won || f.failed;
     const failure = f.failed ? (f.outcome ?? 0) : 0;
     const paceAngle = t*.23*TAU;
-    if (!ending && !f.reduced) idleOffset=pace*(1-Math.cos(paceAngle))*.5;
+    const cell = f.game?.drag?.cell;
+    const tracking = !ending && !f.reduced && !!cell;
+    attention = f.reduced ? 0 : mix(attention,Number(tracking),blend);
+    if (!ending && !f.reduced) {
+      const paceTarget=pace*(1-Math.cos(paceAngle))*.5*(1-.85*attention);
+      idleOffset=f.snap?paceTarget:mix(idleOffset,paceTarget,blend);
+    }
     const retreatStep = f.failed && retreat ? walkProgress(failure,.12) : 0;
     const enteringResult = ending && !start;
     if (enteringResult) start = {x:groundX ?? x+idleOffset,z:groundZ ?? z};
@@ -44,11 +52,17 @@ export function createPerformer(character) {
 
     const dx = nextX-(groundX ?? nextX), dz = nextZ-(groundZ ?? nextZ);
     const distance = Math.hypot(dx,dz);
+    const anchorSpeed = Math.hypot(x-(anchorX??x),z-(anchorZ??z))/Math.max(f.dt,.001);
+    anchorX=x;
+    anchorZ=z;
+    const movingToSafety=f.won || (f.game?.phase==='playing' && anchorSpeed>.23);
     const groundSpeed = distance/Math.max(f.dt,.001);
-    const blend = 1-Math.exp(-12*f.dt);
     if (distance>1e-5) {
       const direction = Math.abs(dx)>1e-5 ? Math.sign(dx) : Math.sign(dz);
+      const previous=Math.floor(stride*2/strideLength+.5);
       stride += direction*distance/size;
+      const landing=Math.floor(stride*2/strideLength+.5);
+      if(movingToSafety && f.dt>0 && landing!==previous && groundSpeed>.26) f.cue?.('step',Math.abs(landing%2));
       directionX = dx/distance*direction;
       directionZ = dz/distance*direction;
     }
@@ -59,24 +73,24 @@ export function createPerformer(character) {
 
     const glance = (1-ease(f.run/.25))*(1-ease(failure/.56));
     const idleHeading = f.reduced ? 0 : -.27*Math.sin(paceAngle)*glance;
-    const towardsCamera = f.reduced ? 0 : ease((step-.80)/.20)*-.65;
+    const towardsCamera = f.reduced ? 0 : ease((step-.75)/.25)*-.65;
+    const walkingHeading=f.won && step<.90 ? Math.atan2(-directionZ,directionX)*ease(walk)*.62 : 0;
     heading ??= angle;
     if (!enteringResult && (!f.reduced || ending)) {
-      heading = mix(heading,angle+idleHeading+towardsCamera,blend);
+      heading = mix(heading,angle+idleHeading+towardsCamera+walkingHeading,blend);
     }
     character.root.rotation.y = heading;
     const floor=typeof y==='function'?y(groundX+rideX):y;
     character.root.position.set(groundX+rideX,floor-.015*size,groundZ+rideZ);
     character.root.scale.setScalar(size);
 
-    const cell = f.game?.drag?.cell;
-    const tracking = !ending && !f.reduced && !!cell;
-    attention = f.reduced ? 0 : mix(attention,Number(tracking),blend);
     if (tracking) {
       boardLook = mix(boardLook,-.70 + (cell.x+.5)/f.game.width*.76,blend);
       boardTilt = mix(boardTilt,-.29-(cell.y+.5)/f.game.height*.26,blend);
     }
     const gesture = gestures[action](t);
+    const strength=f.response ?? 0;
+    const reactionLook=ending?0:(f.reactLook ?? 0)*clamp(strength)*.73;
     const idle = f.reduced ? 0 : glance*(1-attention*.80);
     const relief = f.won ? ease((step-.91)/.09) : 0;
     const celebration = f.reduced ? relief*.23 : relief*(.62+.23*Math.sin(t*6.1));
@@ -85,11 +99,11 @@ export function createPerformer(character) {
       directionX:directionX*Math.cos(heading)-directionZ*Math.sin(heading),
       directionZ:directionX*Math.sin(heading)+directionZ*Math.cos(heading),
       danger:f.progress,defeat:ease(failure),celebration,
-      look:(gesture.look ?? 0)*idle+boardLook*attention,
+      look:(gesture.look ?? 0)*idle+boardLook*attention+reactionLook,
       tilt:(gesture.tilt ?? 0)*idle+boardTilt*attention,
       gesture:(gesture.gesture ?? 0)*idle*.74+.42*attention,
       guard:(gesture.guard ?? 0)*idle+.21*attention,crouch,
-      response:(f.response ?? 0)*(1-relief*.65),
+      response:strength*(1-relief*.65),reactAge:f.reactAge,attention,
     });
   };
 }

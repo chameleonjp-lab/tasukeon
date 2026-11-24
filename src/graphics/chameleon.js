@@ -156,7 +156,7 @@ function makeLeg(root, side) {
   return {leg,shin,foot,side};
 }
 
-const strideLength = .98;
+export const strideLength = .98;
 const stanceLength = .61;
 
 // Keep the sole level. The back sweep cancels ground travel while the foot is planted.
@@ -230,24 +230,27 @@ export function createChameleon(parent) {
   return {
     root,
     pose({time=0, walk=0, stride=0, directionX=1, directionZ=0, danger=0, look=0, tilt=0, gesture=0, guard=0, crouch=0,
-      response=0, celebration=0, defeat=0}) {
+      response=0, reactAge=0, attention=0, celebration=0, defeat=0}) {
       const breath = Math.sin(time*2.7);
       const flinch = Math.max(0,-response);
       const cheers = Math.max(0,response)*.50 + celebration;
+      const shake = Math.sin(reactAge*25)*flinch;
+      const nod = Math.sin(Math.min(1,reactAge/.58)*Math.PI)*Math.max(0,response);
+      const lean = attention*(1-.68*walk);
       const recoil = Math.sin(defeat*Math.PI);
       const fear = danger*.50 + flinch*.37;
       const duck = clamp(crouch + defeat*.66 + flinch*.25);
       const gaitPhase = stride/strideLength*TAU;
-      torso.position.y = .81+.040*breath + .039*walk*Math.cos(gaitPhase*2)-duck*.33 + .12*cheers;
-      torso.rotation.z = .075*breath - walk*.14 + fear*.16 - duck*.48 + recoil*.22;
+      torso.position.y = .81+.040*breath + .039*walk*Math.cos(gaitPhase*2)-duck*.33 + .15*cheers-.055*lean;
+      torso.rotation.z = .075*breath - walk*.14 + fear*.16 - duck*.48 + recoil*.22-.13*lean;
       torso.rotation.y = -.14*Math.sin(time*1.76)*(1-walk);
-      head.rotation.z = tilt + .083*Math.sin(time*2.0) + fear*.16 + cheers*.28 - defeat*.29;
-      head.rotation.y = -.16 + look + .17*Math.sin(time*1.45);
-      head.rotation.x = .10*Math.sin(time*1.9) + recoil*.14;
-      tail.rotation.z = .21*Math.sin(time*3.0) + walk*.19*Math.cos(gaitPhase) + cheers*.18 - defeat*.26;
-      tail.rotation.y = .28*Math.sin(time*1.65) + .20*recoil;
+      head.rotation.z = tilt + .083*Math.sin(time*2.0) + fear*.16 + cheers*.28 - defeat*.29 - .22*nod;
+      head.rotation.y = -.16 + look + .17*Math.sin(time*1.45)*(1-.80*lean)+.25*shake;
+      head.rotation.x = .10*Math.sin(time*1.9) + recoil*.14-.19*lean;
+      tail.rotation.z = .21*Math.sin(time*3.0) + walk*.19*Math.cos(gaitPhase) + cheers*.24 - defeat*.26;
+      tail.rotation.y = .28*Math.sin(time*1.65) + .20*recoil - .27*shake;
       for (const {turret,lid,side} of eyes) {
-        turret.rotation.y = (side>0?.54:Math.PI-.54)+.23*Math.sin(time*1.8+side*.9);
+        turret.rotation.y = (side>0?.54:Math.PI-.54)+.23*Math.sin(time*1.8+side*.9)-.19*look*lean;
         const blink = clamp((time%3.7-3.39)/.07);
         const reopen = clamp((time%3.7-3.46)/.13);
         lid.scale.y = Math.max(.08,1-.90*(ease(blink)-ease(reopen))-.32*defeat);
@@ -257,7 +260,7 @@ export function createChameleon(parent) {
         const nearArm = i===1 ? gesture : -gesture*.21;
         placeFoot(legs[i],walk,stride,directionX,directionZ,duck);
         arms[i].rotation.z = -walk*.70*swing + nearArm + guard + fear*.74 + cheers*1.49 + recoil*.38;
-        arms[i].rotation.x = (i===0?1:-1)*(.12+.14*Math.sin(time*2.1)+guard*.48+cheers*.34);
+        arms[i].rotation.x = (i===0?1:-1)*(.12+.14*Math.sin(time*2.1)+guard*.48+cheers*.34+lean*.21);
       }
     },
   };

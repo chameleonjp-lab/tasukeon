@@ -1,6 +1,8 @@
 import { createAudio } from './audio.js';
 import { isPiece, pieceAt } from './board.js';
 import { connectInput } from './input.js';
+import { deviceState, footstep, handFeedback } from './feedback.js';
+import { stageScore } from './music.js';
 import { createPresentation } from './scene.js';
 import { Session } from './session.js';
 import { arrows, stages } from './stages.js';
@@ -25,6 +27,8 @@ let frame = 0;
 let shownPhase;
 let savedResult = true;
 let sound = getSound();
+let lastDevices = [];
+let warned = false;
 const localClears = new Set();
 
 function button(label, action, css) {
@@ -109,6 +113,7 @@ function leave(screen) {
   $('graphics-note').hidden = true;
   show(screen);
   if (screen === 'home') presentation.home();
+  audio.music('home');
 }
 
 function openStage(index) {
@@ -120,6 +125,9 @@ function openStage(index) {
   stageIndex = index;
   chapter = Math.floor(index/10);
   game = new Session(stages[index]);
+  lastDevices = deviceState(game);
+  warned = false;
+  audio.music('home');
   shownPhase = undefined;
   keyboard = null;
   keyHeld = false;
@@ -251,6 +259,7 @@ function phaseChanged() {
     cancelInput();
     keyHeld = false;
     refreshBoard();
+    audio.music(null);
     audio.play(game.result.won ? 'win' : 'lose');
     if (graphicsAvailable) showOverlay(phase);
   } else if (phase === 'paused') {
@@ -267,7 +276,15 @@ function update(now) {
   game.tick(now);
   if (shownPhase !== game.phase) phaseChanged();
   const [objective, danger, raw] = status();
-  const progress = Math.min(1, raw);
+  const progress = Math.max(0,Math.min(1,raw));
+  if(game.phase==='playing'){
+    audio.pressure(progress);
+    if(progress>=.78 && !warned){
+      warned=true;
+      audio.play('alarm');
+      presentation.react(null,{alarm:true});
+    } else if(progress<.61) warned=false;
+  }
   const percent = String(Math.round(progress * 100));
   setText($('objective'), objective);
   setText($('danger'), danger);
@@ -295,21 +312,25 @@ function onCommit(groups) {
   keyHeld = false;
   refreshBoard();
   if (groups) {
-    const count = groups.reduce((sum, group) => sum + group.length, 0);
-    presentation.react(groups,count);
-    if (!game.result) {
-      audio.play(count ? 'clear' : 'move');
+    const devices=deviceState(game);
+    const feedback=handFeedback(game,lastDevices,devices,groups);
+    lastDevices=devices;
+    const {count,tone}=feedback;
+    presentation.react(groups,feedback);
+    if(tone) audio.play(tone);
+    if(!game.result){
+      audio.play(count ? 'clear' : 'miss',count);
       let message = count ? `${count} 個消えた！` : '消えなかった。次の手でつなごう。';
-      if (game.stage.id === '42' && groups[1].length && !game.result) {
+      if (game.stage.id === '42' && groups[1].length) {
         message = game.state.valves === 2 ? '消火完了。次の手で橋を下ろそう。' : '火の粉が先。左の消火弁を動かそう。';
       }
       setText($('feedback'), message);
     }
-  }
+  } else if(game.phase==='playing') audio.play('release');
   update(performance.now());
 }
 
-const cancelInput = connectInput(board, () => game, refreshBoard, onCommit);
+const cancelInput = connectInput(board, () => game, refreshBoard, onCommit, audio.play);
 
 function pause() {
   if (game?.phase !== 'playing') return;
@@ -321,7 +342,9 @@ function begin() {
   if (!graphicsAvailable || document.hidden || !game || !['ready', 'paused'].includes(game.phase)) return;
   dismiss();
   audio.unlock();
-  audio.play('start');
+  audio.play(game.phase==='paused'?'resume':'start');
+  if(game.phase==='ready') presentation.react(null,{begin:true});
+  audio.music(stageScore(game.stage.id),game.phase==='ready'?.34:.19);
   game.start(performance.now());
   update(performance.now());
 }
@@ -329,17 +352,26 @@ function begin() {
 document.addEventListener('click', event => {
   const element = event.target.closest('button[data-action]');
   if (!element) return;
-  switch (element.dataset.action) {
+  const {action}=element.dataset;
+  if(action!=='sound') audio.unlock();
+  switch (action) {
     case 'home':
     case 'help':
-    case 'select': leave(element.dataset.action); break;
+    case 'select':
+      leave(action);
+      audio.play('menu');
+      break;
     case 'graphics-retry': presentation.retry(); break;
     case 'chapter':
       chapter = Number(element.dataset.index);
       renderStageList();
       $('chapters').children[chapter].focus({preventScroll:true});
+      audio.play('menu');
       break;
-    case 'stage': openStage(Number(element.dataset.index)); break;
+    case 'stage':
+      openStage(Number(element.dataset.index));
+      audio.play('menu');
+      break;
     case 'start':
     case 'resume':
       begin();
@@ -350,7 +382,10 @@ document.addEventListener('click', event => {
     case 'sound':
       sound = !sound;
       updateSound();
-      if (sound) audio.unlock();
+      if (sound) {
+        audio.unlock();
+        audio.play('menu');
+      }
       $('settings-note').hidden = saveSound(sound);
       $('settings-note').textContent = $('settings-note').hidden ? '' : '音の設定をこの端末に記録できませんでした。';
       break;
@@ -366,7 +401,10 @@ document.addEventListener('visibilitychange', () => {
     pause();
     audio.stop();
     stopFrame();
-  } else if (game?.phase === 'ready' || game?.phase === 'result') scheduleUpdate();
+  } else if (game?.phase === 'ready' || game?.phase === 'result') {
+    if(game.phase==='ready') audio.music('home');
+    scheduleUpdate();
+  } else if(!game) audio.music('home');
 });
 motion.addEventListener('change', () => {
   if (game && !document.hidden) update(performance.now());
@@ -379,8 +417,11 @@ window.addEventListener('pagehide', () => {
 window.addEventListener('pageshow', event => {
   if (!event.persisted) return;
   if (!$('select').hidden) renderStageList();
-  if (game?.phase === 'ready' || game?.phase === 'result') scheduleUpdate();
-  else if (!$('home').hidden) presentation.resumeHome();
+  if (game?.phase === 'ready' || game?.phase === 'result') {
+    if(game.phase==='ready') audio.music('home');
+    scheduleUpdate();
+  } else if (!game) audio.music('home');
+  if (!game && !$('home').hidden) presentation.resumeHome();
 });
 window.addEventListener('storage', event => {
   if (affectsClears(event.key) && !$('select').hidden) renderStageList();
@@ -414,7 +455,8 @@ board.addEventListener('keydown', event => {
       if (pieceAt(game.boards, next.x, next.y) === game.drag.boardIndex) {
         game.move({ x: next.x + .5, y: next.y + .5 });
         keyboard = next;
-      }
+        audio.play('slide',game.drag.moves);
+      } else audio.play('blocked');
     } else {
       keyHeld = false;
       while (next.x >= 0 && next.x < game.width && next.y >= 0 && next.y < game.height) {
@@ -431,7 +473,10 @@ board.addEventListener('keydown', event => {
     keyHeld = false;
   } else if (!event.repeat) {
     if (keyHeld && game.drag) onCommit(game.commit(performance.now()));
-    else keyHeld = game.begin({ x: keyboard.x + .5, y: keyboard.y + .5 });
+    else {
+      keyHeld = game.begin({ x: keyboard.x + .5, y: keyboard.y + .5 });
+      if(keyHeld) audio.play('grab');
+    }
   }
   const cell = cells.find(cell => cell.globalX === keyboard.x && cell.globalY === keyboard.y);
   board.setAttribute('aria-description', `左から ${keyboard.x + 1}、上から ${keyboard.y + 1}、${names[cell?.value] ?? '穴'}`);
@@ -446,6 +491,10 @@ board.addEventListener('blur', () => {
 
 const presentation = createPresentation({
   cover: $('cover'), layout: $('play-layout'), stageArea: $('scene'), boardArea: board, motion,
+  cue(event,accent) {
+    if(event==='step') audio.play(footstep(game.stage),accent);
+    else audio.play(event);
+  },
   availability(ok) {
     const wasAvailable = graphicsAvailable;
     graphicsAvailable = ok;
@@ -463,4 +512,5 @@ const presentation = createPresentation({
   },
 });
 updateSound();
+audio.music('home');
 presentation.home();

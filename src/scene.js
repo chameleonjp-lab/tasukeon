@@ -5,7 +5,7 @@ import { createPuzzleBoard } from './graphics/puzzle-board.js';
 const rescueSeconds = {'01':3.65,'12':4.35,'25':3.75,'31':4.65,'42':5.35};
 
 // One graphics context serves both cameras. Input always stays on the DOM grid.
-export function createPresentation({cover,layout,stageArea,boardArea,motion,availability}) {
+export function createPresentation({cover,layout,stageArea,boardArea,motion,availability,cue}) {
   function makeCanvas() {
     const el = document.createElement('canvas');
     el.className = 'model-view';
@@ -20,7 +20,7 @@ export function createPresentation({cover,layout,stageArea,boardArea,motion,avai
   let views = [], lastDraw = null, visualTime = 0, homeFrame = 0;
   let progress = 0, outcome = 0, initial = true, lastPhase;
   let shownResult = null;
-  let response = {at:0,from:0,to:0};
+  let response = {at:0,from:0,to:0,look:0};
 
   function configure() {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,1.5));
@@ -67,9 +67,9 @@ export function createPresentation({cover,layout,stageArea,boardArea,motion,avai
 
   function reaction() {
     const age = visualTime-response.at;
-    const ramp = .15;
+    const ramp = .115;
     return age<ramp ? mix(response.from,response.to,ease(age/ramp)) :
-      response.to*(1-ease((age-ramp)/.68));
+      response.to*(1-ease((age-ramp)/.77));
   }
 
   function draw(now,force = false) {
@@ -85,6 +85,7 @@ export function createPresentation({cover,layout,stageArea,boardArea,motion,avai
     if (!reduced) visualTime += dt;
     const result = game?.result ?? null;
     const won = result?.won === true;
+    const wasAnimating=outcome<1;
     if (result !== shownResult) {
       shownResult = result;
       outcome = 0;
@@ -93,7 +94,9 @@ export function createPresentation({cover,layout,stageArea,boardArea,motion,avai
       outcome = Math.min(1,outcome+dt/duration);
     }
     world.animate({game,progress,outcome,run:won ? outcome : 0,time:visualTime,dt,
-      snap:initial,reduced,won,failed:result?.won === false,response:reduced ? 0 : reaction()});
+      snap:initial,reduced,won,failed:result?.won === false,
+      response:reduced ? 0 : reaction(),reactAge:visualTime-response.at,reactLook:response.look,cue});
+    if(won && wasAnimating && outcome===1) cue?.('arrive');
     initial = false;
     board?.animate(visualTime);
     renderer.setScissorTest(true);
@@ -152,7 +155,7 @@ export function createPresentation({cover,layout,stageArea,boardArea,motion,avai
     if (!restore) {
       progress = outcome = visualTime = 0;
       shownResult = null;
-      response = {at:0,from:0,to:0};
+      response = {at:0,from:0,to:0,look:0};
     }
     lastDraw = null;
     initial = dirty = pendingLayout = true;
@@ -236,9 +239,10 @@ export function createPresentation({cover,layout,stageArea,boardArea,motion,avai
       board?.sync(cursor);
       dirty = true;
     },
-    react(groups,count) {
+    react(groups,{count=0,tone,at=0,alarm=false,begin=false}) {
       if (motion.matches) return;
-      response = {at:visualTime,from:reaction(),to:count ? 1 : -.55};
+      const strength=alarm?-.95:begin?.55:tone?1.26:count?count>=6?1.11:.77:-.64;
+      response = {at:visualTime,from:reaction(),to:strength,look:at};
       if (count) board?.burst(groups,visualTime);
       dirty = true;
     },

@@ -20,7 +20,7 @@ export function traceCells(from, to, accept) {
   }
 }
 
-export function connectInput(element, currentGame, refresh, onCommit) {
+export function connectInput(element, currentGame, refresh, onCommit, onGesture=()=>{}) {
   let pointer = null;
   const pointFor = event => {
     const game = currentGame();
@@ -33,8 +33,11 @@ export function connectInput(element, currentGame, refresh, onCommit) {
   const move = event => {
     if (event.pointerId !== pointer) return;
     const game = currentGame();
+    const {moves,blocked}=game.drag;
     for (const sample of event.getCoalescedEvents?.() ?? []) game.move(pointFor(sample));
     game.move(pointFor(event));
+    if(game.drag.blocked && !blocked) onGesture('blocked');
+    else if(game.drag.moves>moves) onGesture('slide',game.drag.moves);
     refresh();
   };
   const release = () => {
@@ -57,6 +60,7 @@ export function connectInput(element, currentGame, refresh, onCommit) {
     try {
       element.setPointerCapture(event.pointerId);
       pointer = event.pointerId;
+      onGesture('grab');
       refresh();
     } catch {
       cancel();

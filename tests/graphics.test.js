@@ -254,3 +254,34 @@ test('3D pieces align to touch cells on both sides of the gutter, including afte
   assert.equal(board.scene.getObjectByName('fragments').count,0);
   disposeScene(board.scene);
 });
+
+test('steps follow ground travel to the dock, and sailing alone stays quiet',()=>{
+  const world=createWorld('50');
+  const game=makeGame('50');
+  game.start(0);
+  const cues=[];
+  const cue=(name,side)=>cues.push([name,side]);
+  world.animate(pose(game,{cue}));
+  const dt=1/40;
+  for(let i=1;i<21;i++) world.animate(pose(game,{time:i*dt,dt,snap:false,cue}));
+  assert.equal(cues.length,0,'waiting steps are quiet');
+  game.state.values.drain=1;
+  game.state.drainAt=0;
+  game.elapsed=1250;
+  for(let i=21;i<66;i++) world.animate(pose(game,{time:i*dt,dt,snap:false,cue}));
+  assert.ok(cues.length>=3,'walking to the dock produces footfalls');
+  const dock=cues.length;
+  for(let i=0;i<=138;i++){
+    const run=i/200;
+    world.animate(pose(game,{time:2+i*dt,dt,won:true,run,outcome:run,snap:false,cue}));
+  }
+  assert.ok(cues.length>dock,'boarding adds footfalls');
+  assert.ok(cues.every(([name,side])=>name==='step'&&(side===0||side===1)));
+  const aboard=cues.length;
+  for(let i=139;i<=200;i++){
+    const run=i/200;
+    world.animate(pose(game,{time:2+i*dt,dt,won:true,run,outcome:run,snap:false,cue}));
+  }
+  assert.equal(cues.length,aboard,'riding the boat does not sound like walking');
+  disposeScene(world.scene);
+});
