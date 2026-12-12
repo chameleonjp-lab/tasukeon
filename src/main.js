@@ -86,6 +86,9 @@ function updateSound() {
   audio.setEnabled(sound);
   $('sound').setAttribute('aria-label',sound?'音を消す':'音を出す');
   $('sound').setAttribute('aria-pressed', String(sound));
+  const pauseToggle=overlay.querySelector('[data-action="sound"]');
+  if(pauseToggle) pauseToggle.textContent=sound?'消音にする':'音を出す';
+  $('mix-note').textContent=sound?'':'全体を消音中です。音量を動かすと音が出ます。';
 }
 
 function renderStageList() {
@@ -273,15 +276,12 @@ function status() {
   const remaining = stage.limit ? Math.max(0, Math.ceil((stage.limit - elapsed) / 1000)) : 0;
   if (stage.status) return stage.status(game);
   switch (stage.id) {
-    case '01':
-      return [game.boards[0].cells[1][0]==='.' && game.boards[0].cells[2][1]==='.' ?
-        game.boards[0].cells[4][1]==='.' && game.boards[0].cells[5][1]==='.'?'右下の「排」まで水を流そう':'しずくを消して水を下へ':'「入」から「排」へ水を通そう', `残り ${remaining} 秒`, elapsed / stage.limit];
     case '12':
       return [`風船 ${state.balloons} / 4 個`, `水位 ${turn} / 6 段`, turn / 6];
     case '25':
       return [`① ${arrows[state.switches[0]]}　② ${arrows[state.switches[1]]}　③ ${arrows[state.switches[2]]}`, `残り ${stage.turns - turn} 手`, turn / stage.turns];
     case '31':
-      return [`支柱 左${state.supports[0]} / 右${state.supports[1]} 段`, `残り ${stage.turns-turn} 手`,turn/stage.turns];
+      return [state.supports.every(n=>n===2)?'右の「継」を含めて消そう':`支柱 左${state.supports[0]} / 右${state.supports[1]} 段`, `残り ${stage.turns-turn} 手`,turn/stage.turns];
     case '42':
       return state.valves === 2 ? ['消火完了 · 右の盤面を消そう', '火の粉停止', 0] :
         [`消火弁 ${state.valves} / 2 回`, `残り ${remaining} 秒`, elapsed / stage.limit];
@@ -338,6 +338,7 @@ function phaseChanged() {
   $('status').hidden = phase === 'ready';
   presentation.layoutChanged();
   if (phase === 'result') {
+    lastMessage=game.result.won?'救出成功！':'もう一度挑戦しよう';
     if (game.result.won) {
       localClears.add(game.stage.id);
       const id=game.stage.id;
@@ -494,7 +495,6 @@ document.addEventListener('click', event => {
     case 'next': openStage(stageIndex + 1); break;
     case 'sound':
       sound = !sound;
-      if(element.closest('#overlay')) element.textContent=sound?'消音にする':'音を出す';
       updateSound();
       if (sound) {
         audio.unlock();
@@ -610,6 +610,8 @@ board.addEventListener('keydown', event => {
       if(keyHeld) audio.play('grab');
     }
   }
+  // A final move opens the result dialog, which takes focus and clears the cursor.
+  if (!keyboard || game.phase !== 'playing') return;
   const cell = cells.find(cell => cell.globalX === keyboard.x && cell.globalY === keyboard.y);
   board.setAttribute('aria-description', `左から ${keyboard.x + 1}、上から ${keyboard.y + 1}、${names[cell?.value] ?? '穴'}`);
   refreshBoard();

@@ -98,7 +98,7 @@ export function createPresentation({cover,layout,stageArea,boardArea,motion,avai
       response:reduced ? 0 : reaction(),reactAge:visualTime-response.at,reactLook:response.look,cue});
     if(won && wasAnimating && outcome===1) cue?.('arrive');
     initial = false;
-    board?.animate(visualTime);
+    board?.animate(visualTime,reduced);
     renderer.setScissorTest(true);
     for (const {model,x,y,w,h} of views) {
       renderer.setViewport(x,y,w,h);

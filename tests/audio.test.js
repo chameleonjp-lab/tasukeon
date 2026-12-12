@@ -177,3 +177,21 @@ test('each channel can be silenced independently, including delayed sounds',t=>{
   assert.equal(context.voices.length,music);
   audio.stop();
 });
+
+test('the key and both inner gate controls give feedback even without separate 3D models',()=>{
+  for(const [id,key,tone] of [['23','key','bell'],['35','b','machine'],['35','c','machine']]){
+    const game=new Session(stages.find(s=>s.id===id));
+    game.start(0);
+    if(id==='23') game.state.distracted=2;
+    else game.state.values.brake=1;
+    const point=game.stage.controls.find(c=>c.key===key);
+    const groups=[[point]];
+    const before=deviceState(game);
+    game.stage.clear(game,groups);
+    const after=deviceState(game);
+    const signal=handFeedback(game,before,after,groups);
+    assert.equal(signal.tone,tone);
+    assert.ok(Math.abs(signal.at)<=1);
+    assert.equal(handFeedback(game,after,after,groups).tone,null);
+  }
+});

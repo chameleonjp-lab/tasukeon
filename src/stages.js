@@ -28,6 +28,16 @@ const originalStages = [
     boards: [{ x: 0, rows: ['.#EDF##', 'AADEF##', '#FADD##', '#..####', 'BDB#EDC', 'CBE#CFC', '#....#.'] }],
     marks: [{ x: 0, y: 0, text: '入', kind: 'water' }, { x: 6, y: 6, text: '排', kind: 'water' }],
     initial: () => ({}),
+    status(game) {
+      const grid=game.boards[0].cells;
+      let goal='「入」から「排」へ水を通そう';
+      if(game.result?.won) goal='排水完了！';
+      else if(grid[1][0]==='.' && grid[2][1]==='.') {
+        goal=grid[4][1]==='.' && grid[5][1]==='.'?'右下の「排」まで水を流そう':'しずくを消して水を下へ';
+      }
+      const left=Math.max(0,Math.ceil((this.limit-game.elapsed)/1000));
+      return [goal,`残り ${left} 秒`,game.elapsed/this.limit];
+    },
     clear(game) {
       if (hasWaterPath(game.boards[0].cells, { x: 0, y: 0 }, { x: 6, y: 6 })) {
         game.end(won('排水口まで水が流れ、足場が安全になった！'));

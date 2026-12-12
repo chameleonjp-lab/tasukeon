@@ -166,10 +166,11 @@ export function createPuzzleBoard(game) {
     if (parts.get('tiles').instanceColor) parts.get('tiles').instanceColor.needsUpdate = true;
   }
 
-  function animate(time) {
+  function animate(time,reduced=false) {
     const part = parts.get('fragments');
     if (burstAt < 0) return;
-    const t = Math.min(1,Math.max(0,(time-burstAt)/.38));
+    // Switching motion off mid-fall must restore the complete logical grid.
+    const t = reduced ? 1 : Math.min(1,Math.max(0,(time-burstAt)/.38));
     if(falls.size) {
       fallPhase=Math.min(1,t*1.25);
       if(fallPhase===1) falls.clear();
