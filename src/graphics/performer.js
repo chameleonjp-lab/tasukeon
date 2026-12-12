@@ -3,7 +3,7 @@ import { strideLength } from './chameleon.js';
 
 // Pace on the current platform while watching the relevant part of the stage.
 const gestures = {
-  home: t => ({look:-.44, tilt:.14, gesture:.78+.60*Math.sin(t*5.4)}),
+  home: t => ({look:-.23, tilt:.12, gesture:1.24+.64*Math.sin(t*4.9)}),
   drain: t => ({look:-.41+.31*Math.sin(t*1.35),tilt:-.28+.29*Math.cos(t*1.9),gesture:.55+.41*Math.sin(t*2.3)}),
   well: t => ({look:-.25+.30*Math.sin(t*1.35),tilt:.37+.27*Math.sin(t*2.0),gesture:.66+.43*Math.cos(t*2.6)}),
   depot: t => ({look:-.69+.23*Math.cos(t*1.65),tilt:-.20+.13*Math.sin(t*2.7),gesture:.49+.35*Math.sin(t*2.35)}),

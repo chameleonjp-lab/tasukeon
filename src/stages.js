@@ -21,15 +21,15 @@ const lost = reason => ({ won: false, reason });
 
 const originalStages = [
   {
-    waters: [{ from:[0,0],to:[2,6],board:0 }],
+    waters: [{ from:[0,0],to:[6,6],board:0 }],
     id: '01', title: '曲がり排水路', place: '苔むした水路', icon: 'water', limit: 30_000,
     short: '穴をつなげて、水を逃がそう。',
-    instructions: '左上の水入口と下の排水口を、上下左右につながる穴で結ぼう。消したマスは穴になり、水は30秒で足場に届く。',
-    boards: [{ x: 0, rows: ['.#EDF', 'AADEF', '#FADD', '#BDBE', 'D#BCE', 'E#CFC', 'EF.#F'] }],
-    marks: [{ x: 0, y: 0, text: '入', kind: 'water' }, { x: 2, y: 6, text: '排', kind: 'water' }],
+    instructions: '葉、しずく、星を3個ずつ消そう。消した穴が上下左右につながると、左上の「入」から右下の「排」へ水が流れるよ。制限は30秒。',
+    boards: [{ x: 0, rows: ['.#EDF##', 'AADEF##', '#FADD##', '#..####', 'BDB#EDC', 'CBE#CFC', '#....#.'] }],
+    marks: [{ x: 0, y: 0, text: '入', kind: 'water' }, { x: 6, y: 6, text: '排', kind: 'water' }],
     initial: () => ({}),
     clear(game) {
-      if (hasWaterPath(game.boards[0].cells, { x: 0, y: 0 }, { x: 2, y: 6 })) {
+      if (hasWaterPath(game.boards[0].cells, { x: 0, y: 0 }, { x: 6, y: 6 })) {
         game.end(won('排水口まで水が流れ、足場が安全になった！'));
       }
     },

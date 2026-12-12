@@ -2,8 +2,8 @@ import { hasWaterPath, isPiece } from '../board.js';
 import { THREE, TAU, MeshBuilder, enamel, clay, luminous, profile, radialProfile } from './mesh.js';
 
 const hues = {
-  A: ['#587e59', '#a8e669'], B: ['#47738e', '#6dd9f6'], C: ['#a47940', '#ffdb77'],
-  D: ['#785c8a', '#ddb1ff'], E: ['#a5655f', '#ffad9c'], F: ['#427d72', '#81e8c5'],
+  A: ['#399434', '#c7fa56'], B: ['#0871d6', '#7cf1ff'], C: ['#e88113', '#ffed60'],
+  D: ['#883dc1', '#e6b8ff'], E: ['#d53951', '#ffafbb'], F: ['#008c91', '#7bffe3'],
 };
 
 function sculptSymbol(builder, kind, color) {
@@ -41,24 +41,28 @@ function sculptSymbol(builder, kind, color) {
 // column between split boards. Symbols keep their proportions on wide cells.
 export function createPuzzleBoard(game) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#172d2b');
+  scene.background = new THREE.Color('#082331');
   const camera = new THREE.OrthographicCamera(-1,1,1,-1,.1,30);
   camera.position.z = 9;
   const sky = new THREE.HemisphereLight('#fff3dc','#607d8b',1.75);
   const sun = new THREE.DirectionalLight('#fff1d0',2.9);
   sun.position.set(-4,6,8);
   scene.add(sky,sun);
+  const gloss = new THREE.MeshPhongMaterial({vertexColors:true,shininess:32,specular:'#464752',toneMapped:false});
   const cap = game.width*game.height;
   const parts = new Map();
   const matrix = new THREE.Object3D();
   let cellWidth = 1, iconSize = 1, cursor = null, burstAt = -1;
   let fragments = [];
+  const falls=new Map();
+  let fallPhase=1;
 
   function make(key, draw, material = clay, capacity = cap) {
     const builder = new MeshBuilder();
     draw(builder);
     const mesh = new THREE.InstancedMesh(builder.geometry(),material,capacity);
     mesh.name = key;
+    if(key==='tiles') mesh.userData.ownMaterial=true;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
     mesh.count = 0;
@@ -66,20 +70,21 @@ export function createPuzzleBoard(game) {
     parts.set(key,mesh);
   }
 
-  make('sockets', b => b.box('#334a43',[0,0,0],[.987,.97,.145]));
+  make('sockets', b => b.box('#113744',[0,0,0],[.987,.97,.145]));
   make('tiles', b => {
-    b.box('#c9d2bb',[0,-.018,0],[.925,.875,.15]);
-    b.box('#ffffff',[0,.014,.055],[.914,.843,.18]);
-  },enamel);
+    b.box('#b1bac5',[0,-.029,0],[.936,.906,.17]);
+    b.box('#ffffff',[0,.018,.062],[.926,.844,.19]);
+    b.box('#ffffff',[0,.368,.122],[.714,.033,.067]);
+  },gloss);
   for (const [kind,[,color]] of Object.entries(hues)) {
-    make(kind,b => sculptSymbol(b,kind,color),enamel);
+    make(kind,b => sculptSymbol(b,kind,color),gloss);
   }
   make('wall',b => {
-    b.box('#485952',[0,0,0],[.90,.84,.14]);
-    b.box('#839281',[-.225,.193,.10],[.421,.336,.16]);
-    b.box('#76897c',[.214,.193,.10],[.399,.336,.16]);
-    b.box('#758476',[-.05,-.178,.10],[.719,.345,.18]);
-    b.box('#8d9782',[.352,-.178,.10],[.077,.338,.15]);
+    b.box('#2b4356',[0,0,0],[.90,.84,.14]);
+    b.box('#567087',[-.225,.193,.10],[.421,.336,.16]);
+    b.box('#4d637b',[.214,.193,.10],[.399,.336,.16]);
+    b.box('#556b86',[-.05,-.178,.10],[.719,.345,.18]);
+    b.box('#6d849b',[.352,-.178,.10],[.077,.338,.15]);
   });
   make('hole',b => {
     b.box('#142e30',[0,0,-.025],[.89,.83,.079]);
@@ -90,6 +95,10 @@ export function createPuzzleBoard(game) {
     b.box('#429faf',[0,0,0],[.805,.756,.04]);
     b.tube('#a6e2d8',[[-.29,-.19,.035],[-.085,-.135,.036],[.11,-.18,.035],[.25,-.16,.035]],.016,9,6);
   },enamel);
+  make('sparkle',b=>{
+    b.ball('#ffffe9',[0,0,0],[.048,.026,.022],[0,0,.38]);
+    b.ball('#fff3cc',[.09,.012,0],[.017,.017,.016]);
+  },luminous);
   make('grip',b => {
     for (const x of [-.445,.445]) b.box('#fff3ab',[x,0,0],[.037,.84,.032]);
     for (const y of [-.411,.411]) b.box('#fff3ab',[0,y,0],[.87,.041,.032]);
@@ -113,6 +122,8 @@ export function createPuzzleBoard(game) {
 
   function sync(nextCursor = cursor) {
     cursor = nextCursor;
+    // A new touch always sees the final logical board, even mid-animation.
+    if(game.drag) falls.clear();
     for (const [key,part] of parts) if (key !== 'fragments') part.count = 0;
     game.boards.forEach((area,index) => {
       const cells = game.drag?.cells[index] ?? area.cells;
@@ -129,11 +140,23 @@ export function createPuzzleBoard(game) {
           }
           return;
         }
+        const fall=falls.get(globalY*game.width+col);
+        let center=py;
+        if(fall) {
+          const t=Math.min(1,fallPhase*1.2);
+          const distance=fall.y-fall.from;
+          // Accelerate to the destination, then settle with a small rebound.
+          const bounce=Math.sin(Math.max(0,fallPhase-.83333)*Math.PI*6)*.06;
+          const row=fall.from+distance*t*t-bounce;
+          if(row<fall.top-.18) return;
+          center=cy(area.y+row);
+        }
         const held = game.drag?.cell.x === col && game.drag.cell.y === globalY;
         const lift = held ? .16 : 0;
-        const tilt = held ? -.14 : .052;
-        put('tiles',px,py,.018+lift,cellWidth,1,1,tilt,0,hues[value][0]);
-        put(value,px,py+.012,.219+lift,iconSize,iconSize,iconSize,tilt,held ? -.13 : -.035);
+        const tilt = held ? -.13 : .094;
+        put('tiles',px,center,.018+lift,cellWidth,1,1,tilt,0,hues[value][0]);
+        put('sparkle',px-.31*cellWidth,center+.323,.222+lift,iconSize,iconSize);
+        put(value,px,center+.012,.239+lift,iconSize,iconSize,iconSize,tilt,held ? -.13 : -.035);
         if (held || (!game.drag && cursor?.x === col && cursor?.y === globalY)) {
           put('grip',px,py,.182+lift,cellWidth,1,1,tilt);
         }
@@ -147,6 +170,11 @@ export function createPuzzleBoard(game) {
     const part = parts.get('fragments');
     if (burstAt < 0) return;
     const t = Math.min(1,Math.max(0,(time-burstAt)/.38));
+    if(falls.size) {
+      fallPhase=Math.min(1,t*1.25);
+      if(fallPhase===1) falls.clear();
+      sync();
+    }
     part.count = 0;
     if (t === 1) {
       burstAt = -1;
@@ -166,7 +194,7 @@ export function createPuzzleBoard(game) {
   return {scene,camera,sync,animate,
     resize(aspect) {
       cellWidth = aspect*game.height/game.width;
-      iconSize = Math.min(1,cellWidth)*1.28;
+      iconSize = Math.min(1,cellWidth)*1.38;
       camera.top = game.height/2;
       camera.bottom = -camera.top;
       camera.right = aspect*camera.top;
@@ -176,6 +204,10 @@ export function createPuzzleBoard(game) {
     },
     burst(groups,time) {
       fragments = groups.flatMap((group,index) => group.map(({x,y}) => ({x:x+game.boards[index].x,y:y+game.boards[index].y})));
+      falls.clear();
+      for(const area of game.boards) for(const fall of area.falls??[]) {
+        falls.set((fall.y+area.y)*game.width+fall.x+area.x,fall);
+      }
       burstAt = time;
       animate(time);
     },

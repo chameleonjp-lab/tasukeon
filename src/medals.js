@@ -13,6 +13,7 @@ export function medal(game) {
   const condition=target<0 ? `${-target}種類同時` : target ? `一度に${target}個` : '';
   const matched=target<0 ? game.mostKinds>=-target : game.largest>=target;
   return {
+    turns,
     label:`${turns}手以内`+(condition?' ＋ '+condition:''),
     matched:!!target && matched,
     earned:!!game.result?.won && game.turn<=turns && matched,

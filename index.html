@@ -3,19 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#101f1a">
+  <meta name="theme-color" content="#072938">
   <meta name="description" content="ピースをつないで、冒険家のカメレオンを助ける救出パズル。">
   <title>タスケオン</title>
   <link rel="stylesheet" href="./styles.css">
   <link rel="modulepreload" href="./src/main.js">
 </head>
-<body>
+<body data-screen="home">
   <main class="shell">
     <header class="topbar">
-      <button type="button" class="brand" data-action="home" aria-label="タスケオン ホーム">
-        <span class="brand-mark" aria-hidden="true">◉</span><span>タスケオン</span>
-      </button>
-      <button type="button" id="sound" class="quiet" data-action="sound" aria-pressed="true">♪ 音あり</button>
+      <button class="brand" data-action="home" aria-label="タスケオン ホーム"><img src="./assets/title.svg" alt="タスケオン"></button>
+      <div class="sound-controls">
+        <button type="button" id="sound" class="quiet" data-action="sound" aria-pressed="true">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z" fill="currentColor" stroke="none"/><path class="loud" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="muted" d="M16 9l6 6m0-6-6 6"/></svg>
+        </button>
+        <button class="quiet" data-action="mix" aria-label="音量の設定"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h8m4 0h6M3 17h3m4 0h11"/><circle cx="13" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button>
+      </div>
     </header>
     <p id="settings-note" role="status" hidden></p>
     <div id="graphics-note" class="graphics-note" hidden>
@@ -25,12 +28,16 @@
 
     <section class="screen home" id="home" aria-labelledby="title">
       <div id="cover" class="home-art" role="img" aria-label="苔の岩の上に立つ、橙色のスカーフを巻いた二足歩行のカメレオン"></div>
+      <h1 id="title" tabindex="-1"><img src="./assets/title.svg" alt="タスケオン"></h1>
       <div class="home-copy">
-        <h1 id="title" tabindex="-1">タスケオン</h1>
-        <p>ピースをつないで、<br class="mobile-break">カメレオンを助けよう。</p>
+        <p>つないで消して、<strong>ピンチを救え！</strong></p>
         <div class="home-actions">
-          <button class="primary" data-action="select">あそぶ <span aria-hidden="true">→</span></button>
-          <button class="quiet wide" data-action="help">あそびかた</button>
+          <button class="primary" data-action="continue"><span id="quick-title">冒険をはじめる</span><small id="quick-stage"></small></button>
+          <div class="pair">
+            <button class="quiet wide" data-action="select">ステージ選択</button>
+            <button class="quiet wide" data-action="help">あそびかた</button>
+          </div>
+          <div class="journey" id="journey"></div>
         </div>
       </div>
     </section>
@@ -39,19 +46,20 @@
       <button class="quiet back" data-action="home">‹ ホーム</button>
       <h1 id="help-title" tabindex="-1">あそびかた</h1>
       <ol class="help-list">
-        <li><strong>好きなピースをつかむ</strong><p>押したまま指を動かすと、通ったマスのピースと入れ替わる。斜めの隣にも動かせるよ。</p></li>
-        <li><strong>指を離して消す</strong><p>同じ絵柄が上下左右に3個以上つながると、一度に消える。あとから落ちたピースは、次の手まで残るよ。</p></li>
-        <li><strong>カメレオンを助ける</strong><p>消した場所に応じて装置が動く。危険が迫る前に、その面の目標を達成しよう。</p></li>
+        <li><strong>ひとつ持って、なぞる</strong><p>押したまま指を動かすと、通ったマスのピースと入れ替わる。斜めの隣にも動かせるよ。</p></li>
+        <li><strong>光ったら指を離す</strong><p>同じ絵柄が上下左右に3個以上つながると、一度に消える。あとから落ちたピースは、次の手まで残るよ。</p></li>
+        <li><strong>カメレオンを助ける</strong><p>印のあるマスを含めて消すと、対応する仕掛けが動くよ。動かしてから離すと、消えなくても1手だよ。</p></li>
+        <li><strong>金メダルに挑戦</strong><p>目標の手数以内で救出しよう。「2種類同時」は1手で違う絵柄を2種類以上、「一度に7個」は1手で合計7個以上。達成できなくても次へ進めるよ。</p></li>
       </ol>
       <button class="primary" data-action="select">ステージを選ぶ <span aria-hidden="true">→</span></button>
     </section>
 
     <section class="screen" id="select" hidden aria-labelledby="select-title">
       <button class="quiet back" data-action="home">‹ ホーム</button>
-      <h1 id="select-title" tabindex="-1">ステージを選ぶ</h1>
+      <h1 id="select-title" tabindex="-1">ステージ選択</h1>
       <p id="progress" class="progress"></p>
       <div id="chapters" class="chapters" role="group" aria-label="ステージの区分"></div>
-      <h2 id="chapter-title" class="chapter-title"></h2>
+      <h2 id="chapter-title" class="chapter-title"></h2><p id="chapter-tip"></p>
       <div id="stage-list" class="stage-list"></div>
     </section>
 
@@ -68,8 +76,9 @@
       <div class="play-layout" id="play-layout">
         <div class="scene-column">
           <div id="scene" class="scene" role="img" aria-label="救出場面">
-            <div id="scene-chip" class="scene-chip"></div>
+
           </div>
+          <div class="mission-strip"><span id="scene-chip"></span><span id="medal"></span></div>
           <div class="ready-panel" id="ready-panel" hidden>
             <p id="ready-text"></p>
             <button class="primary" data-action="start">はじめる</button>
@@ -77,7 +86,7 @@
           <div class="status" id="status">
             <div class="status-line"><strong id="objective"></strong><span id="danger"></span></div>
             <div id="hazard" class="hazard" role="progressbar" aria-label="危険の進み具合" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
-            <p id="feedback" aria-live="polite"></p>
+            <div class="report"><p id="feedback" aria-live="polite"></p><span id="turn-count"></span></div>
           </div>
         </div>
         <div class="board-column">
@@ -87,11 +96,21 @@
       </div>
     </section>
 
+    <dialog id="mixer" aria-labelledby="mix-title">
+      <form method="dialog" class="dialog-inner">
+        <h2 id="mix-title">音量の設定</h2>
+        <label>音楽 <output id="music-value"></output><input id="music" type="range" min="0" max="100" step="5"></label>
+        <label>効果音 <output id="effects-value"></output><input id="effects" type="range" min="0" max="100" step="5"></label>
+        <p id="mix-note" role="status"></p>
+        <button class="primary wide">とじる</button>
+      </form>
+    </dialog>
     <dialog id="overlay" aria-labelledby="overlay-title">
       <div class="dialog-inner">
         <p class="overline" id="overlay-label"></p>
         <h2 id="overlay-title" tabindex="-1"></h2>
         <p id="overlay-text"></p>
+        <div id="report-card"></div>
         <p id="save-status" role="status"></p>
         <div class="dialog-buttons" id="overlay-buttons"></div>
       </div>

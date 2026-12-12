@@ -4,7 +4,7 @@ import { area, at, byColumn, clamp, duet, either, shaped, finish, makeStage, puz
 export const combinedLevels = [
   sequence({
     id:'41',title:'雨水で回した水車で門を開ける',place:'雨の水車門',limit:48_000,
-    desc:'下の盤面で「歯」をつなぎ、上の水路で2種類同時に消そう。下の「門」を消すと開くよ。',
+    desc:'下の盤面で「歯」をつなぎ、上の水路を含めて2種類同時に消そう。下の「門」を消すと開くよ。',
     boards:[puzzle(4141,4,5),puzzle(4142,4,4,{y:5})],labels:['上5段・水路／下4段・歯車'],
     controls:[area('water','上の水路',0),at('gears','歯',2,1,1),at('door','門',1,2,1)],
     steps:['gears',duet('water','上の水路を含めて2種類同時に消そう'),'door'],win:'歯車を通して水車の力が伝わり、門が開いた！',
@@ -49,7 +49,7 @@ export const combinedLevels = [
     world:{theme:'garden',hazard:'sand',field:'ramp',props:[['mirror','sun'],['plant','water',2],['valve','water',2]]},
   }),
   makeStage({
-    id:'47',title:'2枚の昇降床で荷物と相手を分ける',place:'箱が降る搬入口',turns:13,
+    id:'47',title:'2枚の床で荷物と別れる',place:'箱が降る搬入口',turns:13,
     desc:'左と右の床を1段上げ、同じ高さで中央の板を出す。渡ったあとに右をもう1段上げよう。',
     boards:[puzzle(4747,10,4)],labels:['左4列','中央2列','右4列'],
     controls:[area('left','左',0,byColumn(0,3)),area('join','中央',0,byColumn(4,5)),area('right','右',0,byColumn(6,9))],

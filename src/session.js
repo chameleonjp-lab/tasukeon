@@ -1,4 +1,4 @@
-import { clearGroups, cloneCells, createBoards, hasAdjacentPair, pieceAt, refill, sameCell, swap } from './board.js';
+import { canStillConnect, clearGroups, cloneCells, createBoards, hasAdjacentPair, pieceAt, refill, sameCell, swap } from './board.js';
 import { traceCells } from './input.js';
 
 export class Session {
@@ -91,7 +91,7 @@ export class Session {
     for (const [i, board] of this.boards.entries()) {
       board.cells = drag.cells[i];
       for (const { x, y } of groups[i]) board.cells[y][x] = '.';
-      if (groups[i].length) refill(board);
+      board.falls = groups[i].length ? refill(board) : [];
     }
     const hits=groups.flat();
     this.largest=Math.max(this.largest,hits.length);
@@ -99,6 +99,15 @@ export class Session {
     this.turn++;
     this.stage.clear(this, groups, drag.cell);
     if (!this.result) this.stage.advance?.(this);
+    if (!this.result && hits.length && this.stage.waters?.length) {
+      const possible=this.stage.waters.map(({board=0,from,to})=>{
+        const area=this.boards[board];
+        return !!area.feed || canStillConnect(area.cells,{x:from[0],y:from[1]},{x:to[0],y:to[1]});
+      });
+      if (this.stage.anyRoute ? !possible.some(Boolean) : !possible.every(Boolean)) {
+        this.end({won:false,reason:'残った絵柄では通り道が作れないよ。入口と出口のすぐ隣を空けよう。'});
+      }
+    }
     if (!this.result && !this.boards.some(hasAdjacentPair)) {
       this.end({ won: false, reason: '動かせる場所がありません。' });
     }

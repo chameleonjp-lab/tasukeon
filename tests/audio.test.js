@@ -154,3 +154,26 @@ test('matching pieces and activating a real device are separate feedback',()=>{
   assert.equal(footstep(stages.at(-1)),'stepWood');
   assert.equal(footstep(stages[0]),'stepStone');
 });
+
+test('each channel can be silenced independently, including delayed sounds',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const context=new Context();
+  const audio=createAudio(()=>context);
+  audio.setMix({music:0,effects:80});
+  audio.music('support');
+  audio.unlock();
+  assert.equal(context.voices.length,0);
+  audio.play('combo',6);
+  const first=context.voices.length;
+  assert.ok(first>0);
+  audio.play('water',0,.16);
+  const water=context.voices.slice(first);
+  assert.ok(water.length && water.every(v=>v.started>=.16));
+  audio.setMix({music:65,effects:0});
+  assert.ok(water.every(v=>v.stops.at(-1)<v.started));
+  const music=context.voices.length;
+  assert.ok(music>first+water.length);
+  audio.play('win');
+  assert.equal(context.voices.length,music);
+  audio.stop();
+});

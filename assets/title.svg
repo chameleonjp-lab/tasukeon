@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 530 146">
+  <defs>
+    <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#fffcd6"/><stop offset=".33" stop-color="#ffe777"/><stop offset=".38" stop-color="#ffdb52"/><stop offset="1" stop-color="#ff9b20"/></linearGradient>
+    <linearGradient id="lime" x2="0" y2="1"><stop stop-color="#f4ffa2"/><stop offset=".36" stop-color="#cefc54"/><stop offset=".38" stop-color="#b2ee38"/><stop offset="1" stop-color="#60cd35"/></linearGradient>
+    <g id="letters" stroke-linejoin="round">
+      <path d="M22 57Q48 42 53 11L76 14L72 25H116Q109 93 42 116L28 97Q54 90 68 78L48 63L61 48L82 61L91 44H62L36 71Z"/>
+      <path d="M126 26H205Q198 55 183 73L214 98L196 116L169 88Q147 108 123 115L110 96Q158 80 175 47H126Z"/>
+      <path d="M208 58Q229 41 234 14L257 18L252 35H311L307 56H286Q278 99 238 117L224 100Q256 85 262 56H242L224 72Z"/>
+      <path d="M321 35H374L377 14H401L398 35H416L413 55H395L388 102Q386 118 350 115L347 95L366 96L370 71Q350 96 317 106L305 88Q341 77 359 55H318Z"/>
+      <path d="M440 20L474 41L458 61L425 38ZM420 90Q474 85 496 36L514 52Q491 103 423 115Z"/>
+    </g>
+  </defs>
+  <g transform="translate(2 11) rotate(-3 260 60)">
+    <use href="#letters" y="8" stroke="#031d28" stroke-width="22" fill="#031d28"/>
+    <use href="#letters" stroke="#063c40" stroke-width="20"/>
+    <use href="#letters" y="5" stroke="#c56824" stroke-width="6" fill="#b16012"/>
+    <use href="#letters" stroke="#ffffd7" stroke-width="4" fill="url(#sun)"/>
+    <clipPath id="end"><path d="M311 2H530V129H299L307 84L318 59Z"/></clipPath>
+    <use href="#letters" clip-path="url(#end)" fill="url(#lime)" stroke="#f9ffd5" stroke-width="4"/>
+  </g>
+</svg>

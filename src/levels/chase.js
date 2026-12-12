@@ -68,7 +68,7 @@ export const chaseLevels = [
   }),
   sequence({
     id:'24',title:'影をつないで見つからずに渡る',place:'見張り灯の裏通り',limit:44_000,
-    desc:'相手の近い①から②③の順で布を下ろし、影を出口までつなごう。',
+    desc:'手前の①から②③の順で布を下ろし、影を出口までつなごう。',
     boards:[puzzle(2424,6,5)],controls:[at('shade1','①',1,3),at('shade2','②',3,2),at('shade3','③',5,1)],
     steps:['shade1','shade2','shade3'],win:'3枚の布の影をつなぎ、灯りに見つからず出口へ着いた！',
     world:{theme:'dusk',hazard:'search',props:[['curtain','shade1'],['curtain','shade2'],['curtain','shade3']]},

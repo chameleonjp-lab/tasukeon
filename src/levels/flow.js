@@ -73,7 +73,7 @@ export const flowLevels = [
     id:'06',title:'泡が詰まる丸窓',place:'潜水室の丸窓',limit:46_000,
     desc:'左右どちらかの「入」と「出」を穴でつなぐ。下の盤面で「圧」を逃がしてから「窓」を開けよう。',
     boards:[{x:0,rows:small.map((row,y)=>row+(y===1||y===2?'--':'##')+mirror(small)[y])},puzzle(606,5,3,{x:1,y:5})],
-    waters:foamRoutes,
+    waters:foamRoutes,any:true,
     controls:[at('pressure','圧',1,1,1),at('window','窓',3,1,1)],
     steps:[{keys:['left','right'],hint:'左右どちらかの排気路をつなごう'},'pressure','window'],
     beforeHand(g,fire) {
@@ -107,7 +107,7 @@ export const flowLevels = [
   }),
   channels({
     id:'09',title:'膨らむつる植物',place:'古い格子の庭',turns:7,
-    desc:'「入」と右下の格子「出」を穴で結ぼう。上にある芽へ道をつなげると、足場へ伸びてくる。',
+    desc:'「入」と右下の格子「出」を穴で結ぼう。「芽」につながると3手目でつるが足場に届く。',
     win:'つるが格子に巻き付き、出口をふさいでいた枝が引かれた！',
     boards:[{rows:['#.#CFE','BAAEFD','DFCAEB','##.###','#BBFCA','#DCBAE','###.##','##EECD','##FD.E']}],
     controls:[at('bud','芽',0,1)],

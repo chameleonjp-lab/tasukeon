@@ -57,7 +57,7 @@ export function makeStage(spec) {
   }
   return {
     id,title,place,boards,limit,turns,marks,labels,waters,world,controls,
-    short:spec.short ?? desc,targets:spec.targets,
+    short:spec.short ?? desc,targets:spec.targets,anyRoute:spec.any,
     instructions:desc,
     deadline:spec.deadline ?? '危険が足場まで届いた。',
     initial:()=>({values:{},...spec.initial?.()}),

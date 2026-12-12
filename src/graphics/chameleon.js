@@ -1,8 +1,8 @@
 import { THREE, TAU, build, group, clamp, ease, mix, enamel } from './mesh.js';
 
-const skin = '#82c94d';
-const leaf = '#58a34c';
-const lightSkin = '#c6df78';
+const skin = '#79d339';
+const leaf = '#37aa59';
+const lightSkin = '#fff09a';
 const palm = '#9fcd65';
 const gold = '#efb444';
 const leather = '#824828';
@@ -45,9 +45,9 @@ function headShape() {
 const sculptedHead = headShape();
 
 function makeEye(head, side) {
-  const turret = group(head, [-.025, .235, side * .34]);
+  const turret = group(head, [-.025, .235, side * .329]);
   turret.name = side > 0 ? 'left eye' : 'right eye';
-  turret.rotation.y = side > 0 ? .54 : Math.PI - .54;
+  turret.rotation.y = side > 0 ? .93 : Math.PI - .93;
   build(turret, b => {
     b.ball('#589847', [0,0,0], [.28,.28,.235], undefined, true);
     b.ball('#9ad757', [0,.007,.079], [.253,.254,.22], undefined, true);
@@ -61,10 +61,11 @@ function makeEye(head, side) {
   });
   const lid = group(turret, [0, 0, .302]);
   build(lid, b => {
-    b.ball('#ffedba',[0,0,0],[.141,.141,.047],undefined,true);
-    b.ball('#b37732',[.018,0,.032],[.101,.107,.033],undefined,true);
-    b.ball('#232d27',[.024,.007,.057],[.076,.083,.026],undefined,true);
-    b.ball('#fffbea',[-.005,.048,.08],[.027,.027,.009]);
+    b.ball('#fff7d7',[0,0,0],[.196,.202,.065],undefined,true);
+    b.ball('#b37732',[.008,0,.052],[.155,.162,.053],undefined,true);
+    b.ball('#142435',[.013,.007,.082],[.128,.135,.046],undefined,true);
+    b.ball('#fffbea',[-.033,.066,.122],[.046,.046,.015]);
+    b.ball('#ffffff',[.072,-.027,.122],[.017,.017,.009]);
   }, enamel);
   return { turret, lid, side };
 }
@@ -72,13 +73,14 @@ function makeEye(head, side) {
 function makeHead(torso) {
   const head = group(torso, [.105, .79, 0]);
   head.name = 'head';
+  head.scale.setScalar(1.066);
   build(head, b => {
     b.add(sculptedHead, skin);
     b.tube(gold, [[-.55,.32,0],[-.53,.7,0],[-.44,.785,0],[-.26,.65,0],[-.08,.50,0],[.13,.4,0]],
       t=>.026 * (1-.6*t), 21);
     for (const side of [-1,1]) {
-      b.tube('#53683d', [[-.31,-.03,side*.286],[-.15,-.065,side*.343],
-        [.12,-.069,side*.333],[.34,-.035,side*.279],[.52,.008,side*.188],[.64,.045,side*.032]], .017,22);
+      b.tube('#294430', [[-.31,.06,side*.33],[-.15,-.026,side*.378],
+        [.12,-.056,side*.351],[.34,-.053,side*.271],[.52,-.007,side*.175],[.64,.035,side*.043]], .019,22);
       b.ball('#3a5337',[.47,.133,side*.199],[.034,.022,.016]);
       b.tube('#c5de67', [[-.50,.32,side*.147],[-.44,.48,side*.200],[-.43,.66,side*.152]], .023,12);
       for (let i = 0; i < 9; i++) {
@@ -217,9 +219,11 @@ export function createChameleon(parent) {
     b.box('#724124',[-.12,.025,.277],[.294,.269,.108],[0,.05,-.09]);
     b.box('#ae713b',[-.118,.102,.332],[.29,.136,.044],[0,.05,-.09]);
     b.box(gold,[-.117,.067,.361],[.056,.067,.022],[0,.05,-.09]);
-    b.ball('#e6702e',[.038,.649,0],[.26,.112,.259],[0,0,-.14],true);
+    b.ball('#ff5724',[.038,.649,0],[.26,.112,.259],[0,0,-.14],true);
+    b.tube('#fc6225',[[.025,.66,.188],[-.17,.63,.264],[-.35,.70,.295],[-.56,.78,.27],[-.74,.73,.24]],
+      t=>.087*(1-t*.73),17,8);
     b.ball('#ff9d41',[.082,.623,.239],[.084,.078,.069]);
-    b.tube('#e97331',[[.058,.615,.244],[.09,.526,.29],[.026,.442,.316],[-.016,.42,.323]],
+    b.tube('#ff5c24',[[.058,.615,.244],[.09,.526,.29],[.026,.442,.316],[-.016,.42,.323]],
       t=>.054*(1-t*.73),14,6);
   });
   const {head,eyes}=makeHead(torso);
@@ -250,7 +254,7 @@ export function createChameleon(parent) {
       tail.rotation.z = .21*Math.sin(time*3.0) + walk*.19*Math.cos(gaitPhase) + cheers*.24 - defeat*.26;
       tail.rotation.y = .28*Math.sin(time*1.65) + .20*recoil - .27*shake;
       for (const {turret,lid,side} of eyes) {
-        turret.rotation.y = (side>0?.54:Math.PI-.54)+.23*Math.sin(time*1.8+side*.9)-.19*look*lean;
+        turret.rotation.y = (side>0?.93:Math.PI-.93)+.15*Math.sin(time*1.8+side*.9)-.19*look*lean;
         const blink = clamp((time%3.7-3.39)/.07);
         const reopen = clamp((time%3.7-3.46)/.13);
         lid.scale.y = Math.max(.08,1-.90*(ease(blink)-ease(reopen))-.32*defeat);
