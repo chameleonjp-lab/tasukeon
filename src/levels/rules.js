@@ -56,8 +56,8 @@ export function makeStage(spec) {
     }
   }
   return {
-    id,title,place,boards,limit,turns,marks,labels,waters,world,
-    short:spec.short ?? desc,
+    id,title,place,boards,limit,turns,marks,labels,waters,world,controls,
+    short:spec.short ?? desc,targets:spec.targets,
     instructions:desc,
     deadline:spec.deadline ?? '危険が足場まで届いた。',
     initial:()=>({values:{},...spec.initial?.()}),
@@ -86,14 +86,16 @@ export function sequence(spec) {
   const {steps,controls} = spec;
   const texts = new Map(controls.map(c=>[c.key,c.text]));
   const getKeys = step => typeof step==='string' ? [step] : step.keys;
-  return makeStage({...spec,initial:()=>({step:0,...spec.initial?.()}),
+  return makeStage({...spec,
+    targets:g=>steps[g.state.step] ? getKeys(steps[g.state.step]) : [],
+    initial:()=>({step:0,...spec.initial?.()}),
     hand(game,fire,groups,move) {
       const s = game.state;
       const step = steps[s.step];
       spec.beforeHand?.(game,fire,groups,move);
       if (!step || game.result || (step.when && !step.when(game))) return;
       const key = getKeys(step).find(id=>fire.has(id));
-      if (!key) return;
+      if (!key || (step.accept && !step.accept(groups))) return;
       s.step++;
       s.values[key]=(s.values[key] ?? 0)+1;
       spec.onStep?.(game,key);
@@ -101,10 +103,20 @@ export function sequence(spec) {
     },
     status(game,phrase,pressure) {
       const step=steps[game.state.step];
-      const hint=step && typeof step==='object' && step.hint;
+      const hint=typeof step?.hint==='function' ? step.hint(game) : step?.hint;
       return [step ? (hint || `${getKeys(step).map(k=>texts.get(k)).join(' または ')} を消そう（${game.state.step+1}/${steps.length}）`) : '出口が開いた！',phrase,pressure];
     },
   });
+}
+
+// Keep the normal matching rule. A device can require a particular shape or
+// a second colour in the same release. Never count a later cascade here.
+export function duet(key,hint) {
+  return {keys:[key],hint,accept:groups=>new Set(groups.flat().map(c=>c.value)).size>=2};
+}
+
+export function shaped(key,hint,kind) {
+  return {keys:[key],hint,accept:groups=>groups.some(group=>group.some(c=>c.value===kind))};
 }
 
 export function collect(spec) {

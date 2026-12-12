@@ -1,20 +1,20 @@
 import { hasWaterPath } from '../board.js';
-import { area, at, byColumn, clamp, either, finish, makeStage, puzzle, sequence } from './rules.js';
+import { area, at, byColumn, clamp, duet, either, shaped, finish, makeStage, puzzle, sequence } from './rules.js';
 
 export const combinedLevels = [
   sequence({
     id:'41',title:'雨水で回した水車で門を開ける',place:'雨の水車門',limit:48_000,
-    desc:'下の盤面で「歯」をつなぎ、次の手で上の水路を開けよう。水車の力が門へ届く。',
+    desc:'下の盤面で「歯」をつなぎ、上の水路で2種類同時に消そう。下の「門」を消すと開くよ。',
     boards:[puzzle(4141,4,5),puzzle(4142,4,4,{y:5})],labels:['上5段・水路／下4段・歯車'],
-    controls:[area('water','上の水路',0),at('gears','歯',2,1,1)],
-    steps:['gears','water'],win:'歯車を通して水車の力が伝わり、門が開いた！',
+    controls:[area('water','上の水路',0),at('gears','歯',2,1,1),at('door','門',1,2,1)],
+    steps:['gears',duet('water','上の水路を含めて2種類同時に消そう'),'door'],win:'歯車を通して水車の力が伝わり、門が開いた！',
     world:{theme:'mill',hazard:'water',props:[['fork','water'],['wheel','water'],['gear','gears']]},
   }),
   sequence({
     id:'43',title:'配管を閉じて霧を晴らす',place:'温風と冷風の実験室',limit:40_000,
-    desc:'「温」か「冷」の片方を閉じて新しい霧を止める。次の手で「換」から霧を逃がそう。',
-    boards:[puzzle(4343,6,6)],controls:[at('hot','温',0,2),at('cold','冷',5,3),at('vent','換',2,2)],
-    steps:[either('hot','cold'),'vent'],win:'新しい霧が止まり、換気すると道が見えた！',
+    desc:'「温」か「冷」の片方を閉じて新しい霧を止める。次は「換」としずくを同じ手で消して、最後に「戸」を開けよう。',
+    boards:[puzzle(4343,6,6)],controls:[at('hot','温',0,2),at('cold','冷',5,3),at('vent','換',2,2),at('door','戸',4,1)],
+    steps:[either('hot','cold'),shaped('vent','「換」としずくを同じ手で消そう','B'),'door'],win:'新しい霧が止まり、換気すると道が見えた！',
     world:{theme:'workshop',hazard:'mist',props:[['pipe','hot'],['vent','vent'],['pipe','cold']]},
   }),
   sequence({
@@ -27,10 +27,10 @@ export const combinedLevels = [
   }),
   sequence({
     id:'45',title:'2部屋の水を移してから抜く',place:'連絡窓のある二つの水槽',turns:11,
-    desc:'「連」で右へ水を送り、もう一度「連」で浮き台を右へ。渡ったあとに「排」で水を抜く。',
+    desc:'「連」で右へ水を送り、もう一度「連」で浮き台を右へ。渡ったあとに「排」を含めて2種類同時に消そう。',
     boards:[puzzle(4545,4,5),puzzle(4546,4,5,{x:5})],labels:['左の水槽','右の水槽'],
     controls:[at('transfer','連',3,2),at('drain','排',2,4,1)],
-    steps:['transfer','transfer','drain'],win:'浮き台を右へ運び、水を抜いて出口の高さへ着いた！',
+    steps:['transfer','transfer',duet('drain','「排」を含めて2種類同時に消そう')],win:'浮き台を右へ運び、水を抜いて出口の高さへ着いた！',
     world:{theme:'canal',hazard:'water',field:'rooms',props:[['valve','transfer',2],['sluice','drain']]},
   }),
   makeStage({
@@ -71,16 +71,16 @@ export const combinedLevels = [
   }),
   sequence({
     id:'48',title:'泡で持ち上げた籠を固定する',place:'泡で浮く籠の部屋',turns:12,
-    desc:'「泡」を2回送って籠を横穴まで上げる。「留」で固定したあと「吸」から余分な泡を抜く。',
+    desc:'「泡」を2回送って籠を横穴まで上げる。「留」と輪を同じ手で消して固定し、「吸」で泡を抜こう。',
     boards:[puzzle(4848,6,5)],controls:[at('foam','泡',0,3),at('lock','留',2,2),at('vent','吸',5,2)],
-    steps:['foam','foam','lock','vent'],win:'籠が安全な高さで固定され、余った泡を抜いて横穴へ出られた！',
+    steps:['foam','foam',shaped('lock','「留」と輪を同じ手で消そう','F'),'vent'],win:'籠が安全な高さで固定され、余った泡を抜いて横穴へ出られた！',
     world:{theme:'canal',hazard:'foam',field:'lift',props:[['pipe','foam',2],['rope','lock'],['vent','vent']]},
   }),
   sequence({
     id:'49',title:'霧で隠れてから橋の灯りをつける',place:'見張り灯が通る霧の橋',turns:12,
     desc:'「霧」で隠れて「橋」を伸ばす。見張り灯が4手目に通り過ぎたあと「灯」をつけよう。',
     boards:[puzzle(4949,6,6)],controls:[at('fog','霧',0,5),at('bridge','橋',2,3),at('light','灯',5,0)],
-    steps:['fog','bridge',{keys:['light'],when:g=>g.turn>4,hint:'見張り灯の通過後に「灯」'}],
+    steps:['fog','bridge',{keys:['light'],when:g=>g.turn>4,hint:g=>g.turn<4?`見張り灯が通るまであと${4-g.turn}手`:'通過した！「灯」をつけよう'}],
     advance(g) {
       if(g.turn===4 && !g.state.values.fog) g.end({won:false,reason:'霧を出す前に、見張りの光が橋を照らした。'});
     },

@@ -10,6 +10,8 @@ export class Session {
     this.height = Math.max(...this.boards.map(board => board.y + board.height));
     this.phase = 'ready';
     this.turn = 0;
+    this.largest = 0;
+    this.mostKinds = 0;
     this.elapsed = 0;
     this.startedAt = null;
     this.drag = null;
@@ -91,6 +93,9 @@ export class Session {
       for (const { x, y } of groups[i]) board.cells[y][x] = '.';
       if (groups[i].length) refill(board);
     }
+    const hits=groups.flat();
+    this.largest=Math.max(this.largest,hits.length);
+    this.mostKinds=Math.max(this.mostKinds,new Set(hits.map(cell=>cell.value)).size);
     this.turn++;
     this.stage.clear(this, groups, drag.cell);
     if (!this.result) this.stage.advance?.(this);

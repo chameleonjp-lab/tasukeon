@@ -54,7 +54,7 @@ const originalStages = [
   {
     id: '25', title: 'お掃除ロボット', place: '地下の貯蔵庫', icon: 'robot', turns: 12,
     short: '分岐を回し、ロボットを充電台へ。',
-    instructions: '①②③の印を含めて消すと、同じ番号の矢印が時計回りに1回転。ロボットは一手ごとに進む。足場に着く前に充電台へ誘導しよう。',
+    instructions: '①②③の印を含めて消すと、同じ番号の矢印が時計回りに90度回転。ロボットは一手ごとに進む。足場に着く前に充電台へ誘導しよう。',
     boards: [{ x: 0, rows: ['ABCDAB', 'ACABDC', 'CBBDCA', 'BDCADB', 'CABCDA', 'DACBCD'], feed: refillOrder }],
     marks: [
       { x: 1, y: 1, text: '1', kind: 'amber' },
@@ -90,7 +90,7 @@ const originalStages = [
   {
     id: '31', title: '沈む天井', place: '古い石造りの回廊', icon: 'beam', turns: 5,
     short: '左右の支柱を伸ばし、継ぎ目を固定。',
-    instructions: '消した側の支柱が一手に1段伸びる。左右を2段にそろえ、右の「継」を含めて消そう。天井は一手ごとに下がる。',
+    instructions: '消した側の支柱が一手に1段伸びる。左右を2段にそろえ、右の「継」を含めて消そう。5手で天井が落ちる。',
     boards: split(['ABA', 'BAB', 'CCD', 'DDC', 'ABC', 'BCA'],
       ['BCA', 'CBB', 'ADC', 'DCD', 'BDA', 'CAB'], 3),
     marks: [{ x: 5, y: 2, text: '継', kind: 'amber' }],
@@ -105,7 +105,7 @@ const originalStages = [
     },
     advance(game) {
       game.state.gap = game.state.gap.map((gap, i) => Math.max(game.state.supports[i], gap - 1));
-      if (game.state.gap.some(gap => gap <= 1)) game.end(lost('支柱が足りず、天井が低くなりすぎた。'));
+      if (game.turn>=this.turns || game.state.gap.some(gap => gap <= 1)) game.end(lost('支柱が足りず、天井が低くなりすぎた。'));
     },
   },
   {

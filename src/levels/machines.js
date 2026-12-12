@@ -1,11 +1,11 @@
-import { area, at, makeStage, finish, puzzle, sequence } from './rules.js';
+import { area, at, duet, makeStage, finish, puzzle, sequence } from './rules.js';
 
 export const machineLevels = [
   sequence({
     id:'32',title:'オーブンの熱を切る',place:'過熱する調理室',limit:44_000,
     desc:'「冷」で冷却。「電」は別の手で2回。温度が下がってから「扉」を消す。',
     boards:[puzzle(3232,6,4)],controls:[at('cool','冷',1,1),at('power','電',2,2),at('door','扉',4,1)],
-    steps:['cool','power','power',{keys:['door'],when:g=>g.elapsed-g.state.offAt>=2100,hint:'冷えたら「扉」を消そう'}],
+    steps:['cool','power','power',{keys:['door'],when:g=>g.elapsed-g.state.offAt>=2100,hint:g=>g.elapsed-g.state.offAt<2100?`冷却中　あと ${Math.ceil((2100-g.elapsed+g.state.offAt)/1000)} 秒`:'「扉」を消そう'}],
     onStep(g,key) { if(key==='power' && g.state.values.power===2) g.state.offAt=g.elapsed; },
     win:'冷却と電源停止で温度が下がり、扉が開いた！',
     world:{theme:'forge',hazard:'heat',props:[['fan','cool'],['switch','power',2],['shutter','door']]},
@@ -74,16 +74,16 @@ export const machineLevels = [
     onTick(g) {
       if (g.elapsed>=27_000 && !g.state.values.brake) g.end({won:false,reason:'開き続けた水門に船が引き込まれた。'});
     },
-    status:(g,clock,p)=>[g.state.values.brake ? `動力 ${Object.keys(g.state.values).length-1}/2` : '中央のブレーキ「止」へ',clock,
+    status:(g,clock,p)=>[g.state.values.brake ? `動力 ${Object.keys(g.state.values).length-1}/2` : '中央のブレーキ「止」へ',g.state.values.brake?clock:`残り ${Math.ceil(Math.max(0,27000-g.elapsed)/1000)} 秒`,
       g.state.values.brake?p:Math.min(1,g.elapsed/27_000)],
     world:{theme:'canal',hazard:'wave',field:'boat',props:[['brake','brake'],['sluice'],['winch','a'],['winch','d']]},
   }),
   sequence({
     id:'36',title:'切れかけの吊りかごを巻き上げる',place:'断崖の滑車台',turns:12,
-    desc:'右で留め金を2つ締め、左の巻き上げでかごを2段上げよう。',
+    desc:'右の留め金を2回、左の巻き上げを2回。最後は左を含めて2種類同時に消そう。',
     boards:[puzzle(3636,4,5),puzzle(3637,4,5,{x:5})],labels:['巻き上げ','留め金'],
     controls:[area('winch','左の巻き上げ',0),area('clip','右の留め金',1)],
-    steps:['clip','clip','winch','winch'],win:'補助ロープがかごを支え、足場と同じ高さに上がった！',
+    steps:['clip','clip','winch',duet('winch','左を含めて2種類同時に消そう')],win:'補助ロープがかごを支え、足場と同じ高さに上がった！',
     world:{theme:'mountain',hazard:'wind',field:'lift',props:[['winch','winch',2],['rope','clip',2]]},
   }),
   sequence({
@@ -95,44 +95,48 @@ export const machineLevels = [
   }),
   makeStage({
     id:'38',title:'3本の管で圧力をそろえる',place:'圧力計の並ぶ機関室',turns:14,
-    desc:'各列の＋で圧力を上げ、－で逃がす。3本を2〜3の範囲に入れて2手続けよう。',
+    desc:'各列の＋で圧力を上げ、－で逃がす。3本を2〜3の範囲に入れて2手保ったら、次に「固」を消そう。',
     boards:[puzzle(3838,6,5)],labels:['左管','中央管','右管'],
-    controls:Array.from({length:3},(_,i)=>[at('up'+i,'＋',2*i,1),at('down'+i,'－',2*i+1,3)]).flat(),
+    controls:[at('lock','固',3,2),...Array.from({length:3},(_,i)=>[at('up'+i,'＋',2*i,1),at('down'+i,'－',2*i+1,3)]).flat()],
     initial:()=>({pressure:[4,1,3],stable:0}),
     hand(g,fire) {
       const s=g.state;
+      if(s.stable>=2 && fire.has('lock')) {
+        finish(g,'3本の管を固定し、機関室の扉が開いた！');
+        return;
+      }
       s.pressure=s.pressure.map((p,i)=>Math.max(0,p+Number(fire.has('up'+i))-Number(fire.has('down'+i))));
       s.pressure.forEach((n,i)=>s.values['pipe'+i]=n);
       if(s.pressure.some(p=>p>5)) g.end({won:false,reason:'圧力が上限を超え、扉が閉まった。'});
       else if(s.pressure.every(p=>p>=2 && p<=3)) {
-        if(++s.stable===2) finish(g,'3本の圧力を安全な範囲で保ち、機関室の扉が開いた！');
+        s.stable=Math.min(2,s.stable+1);
       } else s.stable=0;
     },
-    status:(g,clock,p)=>[`圧力 ${g.state.pressure.join('・')}　維持 ${g.state.stable}/2`,clock,p],
+    status:(g,clock,p)=>[g.state.stable>=2?'「固」で3本の管を固定しよう':`圧力 ${g.state.pressure.join('・')}　維持 ${g.state.stable}/2`,clock,p],
     world:{theme:'workshop',hazard:'steam',props:[['gauge','pipe0',6],['gauge','pipe1',6],['gauge','pipe2',6]]},
   }),
   makeStage({
     id:'39',title:'洗浄水をガラス戸で止める',place:'横噴射の洗浄室',turns:10,
-    desc:'左で上、右で下の戸を閉める。次に狙われる段を見て、上下を2段ずつ閉めよう。',
-    boards:[puzzle(3939,7,4)],controls:[at('upper','上',1,1),at('lower','下',5,2)],
+    desc:'左で上、右で下の戸を閉める。次に狙われる段を見て、上下を2段ずつ閉めよう。最後に「栓」を消して水を止める。',
+    boards:[puzzle(3939,7,4)],controls:[at('upper','上',1,1),at('lower','下',5,2),at('plug','栓',3,1)],
     initial:()=>({splashed:0}),
     hand(g,fire) {
       const s=g.state;
-      for(const key of fire) s.values[key]=Math.min(2,(s.values[key] ?? 0)+1);
-      if(s.values.upper===2 && s.values.lower===2) finish(g,'上下の戸がかみ合い、洗浄水を遮ることができた！');
+      if(s.values.upper===2 && s.values.lower===2 && fire.has('plug')) finish(g,'上下の戸がかみ合い、洗浄水を遮ることができた！');
+      for(const key of ['upper','lower']) if(fire.has(key)) s.values[key]=Math.min(2,(s.values[key] ?? 0)+1);
     },
     advance(g) {
       const s=g.state, key=g.turn%2?'upper':'lower';
       if (!(s.values[key]>0) && ++s.splashed>=4) g.end({won:false,reason:'狙われた段が開いていて、水が避難口まで届いた。'});
     },
-    status:(g,clock,p)=>[`次は${g.turn%2?'下':'上'}　戸 ${g.state.values.upper ?? 0}/2・${g.state.values.lower ?? 0}/2`,clock,Math.max(p,g.state.splashed/4)],
+    status:(g,clock,p)=>[g.state.values.lower===2 && g.state.values.upper===2?'「栓」で水を止めよう':`次は${g.turn%2?'下':'上'}　戸 ${g.state.values.upper ?? 0}/2・${g.state.values.lower ?? 0}/2`,clock,Math.max(p,g.state.splashed/4)],
     world:{theme:'canal',hazard:'jet',props:[['glass','upper',2],['glass','lower',2]]},
   }),
   sequence({
     id:'40',title:'磁石で鍵を渡す',place:'磁石レールの鍵室',limit:40_000,
-    desc:'左・中央・右の①②③の順で磁石を動かし、砂に埋まる前に鍵を渡そう。',
+    desc:'左・中央・右の①②③の順で磁石を動かそう。②の手では2種類同時に消そう。',
     boards:[puzzle(4040,6,5)],controls:[at('left','①',0,2),at('mid','②',2,3),at('right','③',5,1)],
-    steps:['left','mid','right'],win:'磁石で受け渡した鍵が届き、出口を開けられた！',
+    steps:['left',duet('mid','②を含めて2種類同時に消そう'),'right'],win:'磁石で受け渡した鍵が届き、出口を開けられた！',
     world:{theme:'mine',hazard:'sand',props:[['magnet','left'],['magnet','mid'],['magnet','right'],['key']]},
   }),
 ];
