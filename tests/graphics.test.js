@@ -285,3 +285,26 @@ test('steps follow ground travel to the dock, and sailing alone stays quiet',()=
   assert.equal(cues.length,aboard,'riding the boat does not sound like walking');
   disposeScene(world.scene);
 });
+
+test('switching to reduced motion mid-fall immediately restores every playable tile',()=>{
+  const g=makeGame('12');
+  g.start(0);
+  const b=createPuzzleBoard(g);
+  b.resize(1);
+  const tiles=b.scene.getObjectByName('tiles');
+  const all=tiles.count;
+  g.begin({x:2.5,y:1.5});
+  g.move({x:3.5,y:2.5});
+  const groups=g.commit(200);
+  assert.ok(g.boards[0].falls.length>0);
+  b.sync();
+  const expected=tiles.instanceMatrix.array.slice();
+  b.burst(groups,1);
+  b.animate(1.06);
+  assert.ok(tiles.count<all);
+  b.animate(1.06,true);
+  assert.equal(tiles.count,all);
+  assert.deepEqual(tiles.instanceMatrix.array,expected);
+  assert.equal(b.scene.getObjectByName('fragments').count,0);
+  disposeScene(b.scene);
+});

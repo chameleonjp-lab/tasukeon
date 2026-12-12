@@ -1,4 +1,4 @@
-import { area, at, byColumn, byRow, finish, makeStage, puzzle, sequence } from './rules.js';
+import { area, at, byColumn, byRow, duet, finish, makeStage, puzzle, sequence } from './rules.js';
 
 export const chaseLevels = [
   makeStage({
@@ -35,22 +35,23 @@ export const chaseLevels = [
   }),
   sequence({
     id:'22',title:'二つの通路を行き来する見張り',place:'照明のある地下通路',turns:10,
-    desc:'「左」の遮蔽板を下ろして連絡路へ。次の手から「右」の板を下ろし、2本目の通路を渡ろう。',
-    boards:[puzzle(2222,6,4)],controls:[at('left','左',1,1),at('right','右',4,2)],
-    steps:['left','right'],win:'2本の通路を影で隠し、見張りをかわして通れた！',
+    desc:'「左」の遮蔽板を下ろして連絡路へ。「右」で2枚目を下ろしたら、中央の「鍵」を含めて2種類同時に消そう。',
+    boards:[puzzle(2222,6,4)],controls:[at('left','左',1,1),at('right','右',4,2),at('key','鍵',2,2)],
+    steps:['left','right',duet('key','「鍵」を含めて2種類同時に消そう')],win:'2本の通路を影で隠し、見張りをかわして通れた！',
     world:{theme:'dusk',hazard:'search',props:[['screen','left'],['screen','right']]},
   }),
   makeStage({
     id:'23',title:'足音で番犬を遠ざける',place:'番犬の倉庫',turns:10,
-    desc:'「左」で番犬をそらしたあと、3手のうちに「戸」を消そう。「右」を鳴らすと番犬が戻る。',
-    boards:[puzzle(2323,5,5)],controls:[at('left','左',0,2),at('door','戸',2,2),at('right','右',4,2)],
+    desc:'「左」で番犬をそらしたあと、3手のうちに「鍵」→「戸」と消そう。「右」を鳴らすと番犬が戻る。',
+    boards:[puzzle(2323,5,5)],controls:[at('left','左',0,2),at('key','鍵',2,4),at('door','戸',2,2),at('right','右',4,2)],
     initial:()=>({distracted:0,approach:0}),
     hand(g,fire) {
       const s=g.state;
       const hadTime=s.distracted>0;
       if (fire.has('right')) s.distracted=0;
       else if (fire.has('left')) {s.distracted=4;s.approach=Math.max(0,s.approach-1);}
-      else if (fire.has('door') && hadTime) {
+      else if (fire.has('key') && hadTime && !s.values.key) s.values.key=1;
+      else if (fire.has('door') && hadTime && s.values.key) {
         s.values.door=1;
         finish(g,'番犬が鳴り板へ向かっている間に、引き戸を通れた！');
       }
@@ -62,12 +63,12 @@ export const chaseLevels = [
       s.values.left=s.distracted>0?1:0;
       s.values.right=s.distracted>0?0:1;
     },
-    status:(g,clock)=>[g.state.distracted ? `「戸」を開く・あと ${g.state.distracted} 手` : '左の鳴り板を使おう',clock,g.state.approach/4],
+    status:(g,clock)=>[g.state.distracted ? `${g.state.values.key?'「戸」を開く':'「鍵」を取る'}・あと ${g.state.distracted} 手` : '左の鳴り板を使おう',clock,g.state.approach/4],
     world:{theme:'workshop',hazard:'dog',props:[['gong','left'],['shutter','door'],['gong','right']]},
   }),
   sequence({
     id:'24',title:'影をつないで見つからずに渡る',place:'見張り灯の裏通り',limit:44_000,
-    desc:'相手の近い①から②③の順で布を下ろし、影を出口までつなごう。',
+    desc:'手前の①から②③の順で布を下ろし、影を出口までつなごう。',
     boards:[puzzle(2424,6,5)],controls:[at('shade1','①',1,3),at('shade2','②',3,2),at('shade3','③',5,1)],
     steps:['shade1','shade2','shade3'],win:'3枚の布の影をつなぎ、灯りに見つからず出口へ着いた！',
     world:{theme:'dusk',hazard:'search',props:[['curtain','shade1'],['curtain','shade2'],['curtain','shade3']]},
@@ -110,13 +111,18 @@ export const chaseLevels = [
   }),
   makeStage({
     id:'29',title:'ランタンで虫の群れをそらす',place:'夕暮れの池と小舟',turns:10,
-    desc:'虫は最後につけた明かりへ集まる。左の岸に2灯ともし、群れを右の桟橋から離そう。',
+    desc:'虫は最後につけた明かりへ集まる。左に2灯ともして1手待ち、右の「岸」で接岸。先に右で消すと虫が戻るよ。',
     boards:[puzzle(2929,4,4),puzzle(2930,4,4,{x:5})],labels:['左岸','右岸'],
-    controls:[area('left','左岸',0),area('right','右岸',1)],
+    controls:[at('dock','岸',1,1,1),area('left','左岸',0),area('right','右岸',1)],
     initial:()=>({last:'boat',leftAge:0}),
     hand(g,fire) {
       const s=g.state;
+      if(s.last==='left' && s.leftAge>=2 && s.values.left===2 && fire.has('dock')) {
+        finish(g,'虫の群れが左岸へ移り、小舟を右の桟橋につけられた！');
+        return;
+      }
       for(const key of fire) {
+        if(key==='dock') continue;
         s.values[key]=Math.min(2,(s.values[key] ?? 0)+1);
         s.last=key;
         s.leftAge=0;
@@ -124,16 +130,16 @@ export const chaseLevels = [
     },
     advance(g) {
       const s=g.state;
-      if (s.last==='left' && ++s.leftAge>=2 && s.values.left===2) finish(g,'虫の群れが左岸へ移り、小舟を右の桟橋につけられた！');
+      if(s.last==='left') s.leftAge++;
     },
-    status:(g,clock,p)=>[`左岸 ${g.state.values.left ?? 0}/2灯　虫は${{left:'左岸',right:'右岸',boat:'小舟'}[g.state.last]}へ`,clock,p],
+    status:(g,clock,p)=>[g.state.last==='left' && g.state.values.left===2 ? (g.state.leftAge>=2?'今だ！右の「岸」で接岸':'あと1手、両岸の灯りを避けよう'):`左岸 ${g.state.values.left ?? 0}/2灯　虫は${{left:'左岸',right:'右岸',boat:'小舟'}[g.state.last]}へ`,clock,p],
     world:{theme:'dusk',hazard:'insects',field:'boat',props:[['lamps','left',2],['lamps','right',2]]},
   }),
   sequence({
     id:'30',title:'2体を別々の見張り台へ運ぶ',place:'ふたつの塔の連絡橋',limit:54_000,
-    desc:'先に危ない「左」のはしご、次に「右」のはしごを下ろす。最後に「橋」で2体を出口へ。',
+    desc:'先に危ない「左」のはしご、次に「右」のはしごを下ろす。最後は「橋」を含めて2種類同時に消そう。',
     boards:[puzzle(3030,6,6)],controls:[at('left','左',0,3),at('right','右',5,3),at('join','橋',3,1)],
-    steps:['left','right','join'],win:'2体ともそれぞれの台に避難し、連絡橋から出られた！',
+    steps:['left','right',duet('join','「橋」を含めて2種類同時に消そう')],win:'2体ともそれぞれの台に避難し、連絡橋から出られた！',
     world:{theme:'tower',hazard:'brush',field:'team',props:[['ladder','left'],['bridge','join'],['ladder','right']]},
   }),
 ];

@@ -154,3 +154,44 @@ test('matching pieces and activating a real device are separate feedback',()=>{
   assert.equal(footstep(stages.at(-1)),'stepWood');
   assert.equal(footstep(stages[0]),'stepStone');
 });
+
+test('each channel can be silenced independently, including delayed sounds',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const context=new Context();
+  const audio=createAudio(()=>context);
+  audio.setMix({music:0,effects:80});
+  audio.music('support');
+  audio.unlock();
+  assert.equal(context.voices.length,0);
+  audio.play('combo',6);
+  const first=context.voices.length;
+  assert.ok(first>0);
+  audio.play('water',0,.16);
+  const water=context.voices.slice(first);
+  assert.ok(water.length && water.every(v=>v.started>=.16));
+  audio.setMix({music:65,effects:0});
+  assert.ok(water.every(v=>v.stops.at(-1)<v.started));
+  const music=context.voices.length;
+  assert.ok(music>first+water.length);
+  audio.play('win');
+  assert.equal(context.voices.length,music);
+  audio.stop();
+});
+
+test('the key and both inner gate controls give feedback even without separate 3D models',()=>{
+  for(const [id,key,tone] of [['23','key','bell'],['35','b','machine'],['35','c','machine']]){
+    const game=new Session(stages.find(s=>s.id===id));
+    game.start(0);
+    if(id==='23') game.state.distracted=2;
+    else game.state.values.brake=1;
+    const point=game.stage.controls.find(c=>c.key===key);
+    const groups=[[point]];
+    const before=deviceState(game);
+    game.stage.clear(game,groups);
+    const after=deviceState(game);
+    const signal=handFeedback(game,before,after,groups);
+    assert.equal(signal.tone,tone);
+    assert.ok(Math.abs(signal.at)<=1);
+    assert.equal(handFeedback(game,after,after,groups).tone,null);
+  }
+});

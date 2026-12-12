@@ -6,18 +6,18 @@ import { makeBoat, stageProp } from './stage-props.js';
 import { stageHazard } from './stage-hazards.js';
 
 const colors = {
-  garden:['#b2d5bd','#83aa94','#728459','#465f53','#ffe9bc'],
+  garden:['#92d6dc','#479184','#728459','#465f53','#ffe9bc'],
   tower:['#b5b4a1','#828a92','#9b8b6d','#655e63','#ffdfae'],
   snow:['#c3d9ea','#91aebd','#c5d8d9','#668899','#f1f9eb'],
-  workshop:['#9db6af','#678383','#9c8e70','#5b6260','#ffe2af'],
+  workshop:['#86bbc1','#678383','#9c8e70','#5b6260','#ffe2af'],
   canal:['#84babc','#548b95','#7b9d85','#426770','#d1ebcb'],
-  forest:['#9ebf9c','#598862','#85a263','#4c6b58','#ffdda3'],
-  harbor:['#aecbcc','#799fa7','#a19375','#606e6e','#ffdda6'],
+  forest:['#75c8b9','#598862','#85a263','#4c6b58','#ffdda3'],
+  harbor:['#92dae8','#4299a5','#a19375','#606e6e','#ffdda6'],
   mountain:['#a9c4dd','#768dad','#a1aeb2','#606c81','#e4f0e9'],
   mine:['#948798','#67687b','#908776','#565267','#f2d0a6'],
-  mill:['#b1c693','#81936b','#9ca76c','#5c765c','#fff1b7'],
+  mill:['#89d5d3','#43846d','#9ca76c','#5c765c','#fff1b7'],
   beach:['#c3d9cc','#9eb9b8','#d7be8c','#a18972','#ffe3a7'],
-  dusk:['#687e9a','#576881','#789196','#4e5e70','#f6ceab'],
+  dusk:['#656ba7','#474d7d','#789196','#4e5e70','#f6ceab'],
   forge:['#a98d77','#796a6b','#a4856c','#694f54','#ffcf90'],
 };
 
@@ -301,16 +301,16 @@ export function createLevelWorld(stage) {
   });
   const hazardStep=stageHazard(scene,hazard,{field,dockRoom});
   const moveProp=props.map((prop,i)=>{
-    const x=field==='dock' ? (prop[0]==='rope' ? .86 : -2.93) : props.length===1 ? .35 : mix(-2.93,2.72,i/(props.length-1));
+    const x=stage.id==='33' ? [0,-1.8,-.63,.63,1.8][i] : field==='dock' ? (prop[0]==='rope' ? .86 : -2.93) : props.length===1 ? .35 : mix(-2.93,2.72,i/(props.length-1));
     const y=field==='dock'&&x<0 ? dockRoom : highFields.has(field)&&x>1 ? exitY : ground;
-    return stageProp(scene,prop,x,y,-1.34-(i%2)*.21);
+    return stageProp(scene,prop,x,y,stage.id==='33' && i===0?-.94:-1.14-(i%2)*.17);
   });
   const char=createChameleon(scene);
   const perform=createPerformer(char);
   const companion=field==='team'?createPerformer(createChameleon(scene)):null;
   const camera=new THREE.OrthographicCamera(-1,1,1,-1,.1,60);
-  camera.position.set(1.32,4.99,12.6);
-  camera.lookAt(0,.66,0);
+  camera.position.set(.94,4.25,12.6);
+  camera.lookAt(0,.91,0);
   const action=chase?'depot':water?'drain':field==='lift'?'well':hazard==='roof'?'hall':'canyon';
   let teamX=1.10;
   let firstX=-2.58;

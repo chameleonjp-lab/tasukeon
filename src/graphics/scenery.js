@@ -1,8 +1,8 @@
 import { THREE, TAU, build, group, profile, luminous, mix } from './mesh.js';
 
 const themes = {
-  home: {sky:'#c6e5b3', fog:'#afcea5', sun:'#fff1ca', bounce:'#65998a', ground:'#687748'},
-  '01': {sky:'#a8d1bb', fog:'#85ada0', sun:'#ffe5ac', bounce:'#68aeaa', ground:'#556d50'},
+  home: {sky:'#77dfea', fog:'#7bdadc', sun:'#fff5d0', bounce:'#77ffff', ground:'#7ca194'},
+  '01': {sky:'#93e3ef', fog:'#63c1be', sun:'#ffe5ac', bounce:'#68aeaa', ground:'#556d50'},
   '12': {sky:'#283f62', fog:'#45617d', sun:'#d1edff', bounce:'#8aaaca', ground:'#685f72'},
   '25': {sky:'#8a746b', fog:'#7c756d', sun:'#ffe2bb', bounce:'#80a9aa', ground:'#716051'},
   '31': {sky:'#74918b', fog:'#718a82', sun:'#ffdf9c', bounce:'#9cb3ac', ground:'#656d59'},
@@ -11,10 +11,10 @@ const themes = {
 
 export function lightScene(scene, id, t=themes[id]) {
   scene.background=new THREE.Color(t.sky);
-  scene.fog=new THREE.Fog(t.fog,14,35);
-  scene.add(new THREE.HemisphereLight('#fff5d7',t.ground,1.42));
+  scene.fog=new THREE.Fog(t.fog,14,25);
+  scene.add(new THREE.HemisphereLight('#fffdf1',t.ground,1.76));
   const sun=new THREE.DirectionalLight(t.sun,2.10);
-  sun.position.set(-3.5,7,4.2);
+  sun.position.set(-3.5,6,6.8);
   sun.castShadow=true;
   sun.shadow.mapSize.set(512,512);
   Object.assign(sun.shadow.camera,{left:-6,right:6,top:5,bottom:-5,near:.2,far:19});
@@ -22,7 +22,7 @@ export function lightScene(scene, id, t=themes[id]) {
   sun.shadow.normalBias=.021;
   sun.shadow.bias=-.0007;
   scene.add(sun);
-  const rim=new THREE.DirectionalLight(t.bounce,1.08);
+  const rim=new THREE.DirectionalLight(t.bounce,1.66);
   rim.position.set(4,3,-5);
   scene.add(rim);
 }
@@ -73,13 +73,13 @@ export function flowers(b,x,y,z,size) {
 }
 
 export function ledge(b,x,y,z,width,depth,moss=true,height=1.7) {
-  b.box(moss?'#596f60':'#866254',[x,y-height*.50,z],[width,height,depth]);
-  b.box(moss?'#97aa68':'#b38764',[x,y-.06,z],[width+.045,.125,depth+.045]);
-  b.box(moss?'#708460':'#9d7059',[x,y-.20,z],[width*.994,.16,depth*.998]);
+  b.box(moss?'#33555e':'#866254',[x,y-height*.50,z],[width,height,depth]);
+  b.box(moss?'#88bd51':'#b38764',[x,y-.06,z],[width+.045,.125,depth+.045]);
+  b.box(moss?'#358367':'#9d7059',[x,y-.20,z],[width*.994,.16,depth*.998]);
   const count=Math.ceil(width/.67);
   for(let i=0;i<count;i++) {
     const u=(i+.5)/count-.5;
-    b.rock(moss ? ['#637b68','#798770','#566759'][i%3] : ['#845953','#936657','#ab7a62'][i%3],
+    b.rock(moss ? ['#427366','#689673','#395863'][i%3] : ['#845953','#936657','#ab7a62'][i%3],
       [x+width*u,y-.47-.07*Math.sin(i),z+depth*.485],
       [width/count*.60,.28+.21*(i%2),.12],[.16,i*.76,.18*Math.sin(i*4)]);
   }
@@ -138,7 +138,7 @@ export function mountains(parent,hot=false) {
       const x=(i-5.5)*2.42+.54*row;
       const z=far ? -13 : -8.4;
       b.rock((hot ? ['#bd7b68','#aa7163','#b37b60'] :
-        far ? ['#91b4a3','#abc4a5','#a5bba3'] : ['#749f89','#73977f','#8daa86'])[i%3],
+        far ? ['#7dbbc2','#6db0b3','#72c9b6'] : ['#39797c','#337d7a','#449882'])[i%3],
       [x,-1.55,z],[2.65,2.6+1.64*Math.cos(i*2.42+row),1.36],[0,i*4.2,.16*Math.sin(i)]);
     }
   });
@@ -217,6 +217,30 @@ export function liquid(parent,width,depth,x,z,colors,inWell=false) {
 export function grotto(parent) {
   mountains(parent);
   build(parent,b=>{
+    // Ferns hanging from the rim frame the clearing. The cascades sit behind
+    // the island so the silhouette and the walking route stay clear.
+    for(const side of [-1,1]){
+      const x=side*2.95-.85;
+      for(let i=0;i<7;i++){
+        const dx=x+side*(i-3)*.38;
+        const y=2.56+.68*Math.sin(1.5*i);
+        b.rock(['#196061','#27746a','#397769'][i%3],[dx,.14,-4.5],[.66,y,1.12],[0,i,0]);
+        fern(b,dx,y*.81,-4.2,.88);
+      }
+      for(let i=0;i<7;i++){
+        const dx=side*2.23+.36*Math.sin(i*3.6)-.12;
+        const dz=1.52-.22*i;
+        b.tube('#15533b',[[dx,5,dz],[dx+.08,3.22,dz],[dx-.11,2.46+i*.22,dz+.18]],.023,9,5);
+        for(let j=0;j<4;j++) b.ball(j%2?'#237948':'#419e51',[dx+(j%2?.032:-.14),2.58+i*.22+j*.18,dz+.17],
+          [.12,.225,.054],[.2,j*.19,j%2?.75:-.75]);
+      }
+      fern(b,side*1.65+.20,0,1.28,1.16);
+      flowers(b,side*1.34+.12,.03,1.12,1.12);
+    }
+    for(const [x,y] of [[-2.82,2.32],[1.32,3.12]]) for(let i=0;i<7;i++){
+      const dx=x+i*.09;
+      b.tube(['#28c3d7','#a3ffff','#68e4ed'][i%3],[[dx,y,-4.6],[dx,y-.18,-3.5],[dx-.022,.52,-3.38],[dx,-1,-3.35]],.078,14,6);
+    }
     ledge(b,0,0,0,5.0,2.8,true,1.65);
     brickWall(b,2.8,-.04,-2.0,3,3,['#859980','#99a37c','#7e9079'],.65,.32);
     for(const side of [-1,1]) {
@@ -236,5 +260,5 @@ export function grotto(parent) {
     }
   });
   gate(parent,1.45,.013,-1.75,1.2);
-  return liquid(parent,30,20,0,-3,['#509c96','#83c4ac']);
+  return liquid(parent,30,20,0,-3,['#0088a2','#47c7cd']);
 }

@@ -59,6 +59,7 @@ export function clearGroups(cells) {
 }
 
 export function refill(board) {
+  const falls=[];
   const regionAt = (x, y) => {
     if (!isPiece(board.rows[y]?.[x])) return null;
     return board.regions ? board.regions[y]?.[x] ?? null : board.feed ? 'all' : null;
@@ -72,15 +73,21 @@ export function refill(board) {
       let write = bottom;
       for (let y = bottom; y >= top; y--) {
         const value = board.cells[y][x];
-        if (isPiece(value)) board.cells[write--][x] = value;
+        if (isPiece(value)) {
+          if(write!==y) falls.push({x,y:write,from:y,top});
+          board.cells[write--][x] = value;
+        }
       }
+      let source=top-1;
       while (write >= top) {
+        falls.push({x,y:write,from:source--,top});
         board.cells[write--][x] = board.feed[board.feedOffset % board.feed.length];
         board.feedOffset++;
       }
       bottom = top;
     }
   }
+  return falls;
 }
 
 export function hasAdjacentPair(board) {
@@ -102,4 +109,33 @@ export function hasWaterPath(cells, inlet, outlet) {
     }
   }
   return false;
+}
+
+// An isolated island with fewer than three of every symbol can no longer
+// open any holes. Assume all other tiles can be cleared, so this test only
+// ends an attempt when even the most generous route is blocked.
+export function canStillConnect(cells, from, to) {
+  const open=cells.map(row=>[...row]);
+  const seen=new Set();
+  const key=(x,y)=>y*cells[0].length+x;
+  for(const [y,row] of cells.entries()) for(const [x,value] of [...row].entries()) {
+    if(!isPiece(value) || seen.has(key(x,y))) continue;
+    const island=[{x,y}];
+    const counts={};
+    seen.add(key(x,y));
+    for(const tile of island) {
+      const kind=cells[tile.y][tile.x];
+      counts[kind]=(counts[kind]??0)+1;
+      for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++) {
+        const a=tile.x+dx,b=tile.y+dy;
+        if(!isPiece(cells[b]?.[a]) || seen.has(key(a,b))) continue;
+        seen.add(key(a,b));
+        island.push({x:a,y:b});
+      }
+    }
+    if(Object.values(counts).some(n=>n>=3)) {
+      for(const tile of island) open[tile.y][tile.x]='.';
+    }
+  }
+  return hasWaterPath(open,from,to);
 }

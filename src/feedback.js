@@ -12,11 +12,19 @@ export function deviceState(game) {
   const {state:s,stage}=game;
   if(stage.world) {
     const seen=new Set();
-    return stage.world.props.flatMap(([kind,key],i,props)=>{
+    const devices=stage.world.props.flatMap(([kind,key],i,props)=>{
       if(!key || seen.has(key)) return [];
       seen.add(key);
       return [{kind,value:s.values[key]??0,at:props.length>1?i/(props.length-1)*2-1:0}];
     });
+    // A marked control may have no separate 3D prop (e.g. the key in 23).
+    for(const {key,x,board} of stage.controls) {
+      if(x===undefined || seen.has(key)) continue;
+      seen.add(key);
+      const at=2*(game.boards[board].x+x+.5)/game.width-1;
+      devices.push({kind:key==='key'?'key':'switch',value:s.values[key]??0,at});
+    }
+    return devices;
   }
   switch(stage.id){
     case '12': return [{kind:'balloon',value:s.balloons,at:0}];

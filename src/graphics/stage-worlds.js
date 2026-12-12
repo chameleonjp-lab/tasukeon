@@ -33,9 +33,15 @@ function movingParticles(parent,name,count,color,radius) {
 
 function home(scene,perform) {
   const water=grotto(scene);
+  const lights=movingParticles(scene,'fireflies',26,'#ffef8d',.026);
   return f=>{
-    water(-.86,f.time);
-    perform(f,{x:-.30,y:0,z:.24,size:1.06,angle:-.65,action:'home',pace:.68});
+    water(-.48,f.time);
+    lights(true,(p,i)=>{
+      const t=f.time*.62+i*7.85;
+      p.position.set(Math.cos(i*2.4)*1.98+Math.sin(t)*.14,1.23+Math.sin(i*4.26)*1.64+.18*Math.cos(t),.95*Math.cos(i*1.7));
+      p.scale.setScalar(.72+.55*Math.sin(t*2.2));
+    });
+    perform(f,{x:-.16,y:0,z:.19,size:1.17,angle:-.24,action:'home',pace:.42});
   };
 }
 
@@ -455,7 +461,7 @@ function canyon(scene,perform) {
 }
 
 const layouts={
-  home:{build:home,width:5.6,height:3.05,target:[0,1.13,0],eye:[2.9,3.12,12]},
+  home:{build:home,width:4.72,height:3.54,target:[0,1.54,0],eye:[1.68,3.73,12]},
   '01':{build:drain,width:8.8,height:3.72,target:[0,.48,0],eye:[1.32,2.65,12]},
   '12':{build:well,width:9.15,height:4.5,target:[0,.49,0],eye:[1.22,2.50,12]},
   '25':{build:depot,width:8.9,height:3.92,target:[0,.34,0],eye:[.87,8.6,10.0]},
@@ -478,7 +484,7 @@ export function createWorld(id) {
     scene,camera,
     animate(frame) { animate(frame.reduced ? {...frame,time:0,response:0} : frame); },
     resize(aspect) {
-      const height=Math.max(layout.height,layout.width/aspect);
+      const height=id==="home" ? (aspect<1?Math.min(6.3,Math.max(5.2,4.18/aspect)):Math.max(3.66,5.1/aspect)) : Math.max(layout.height,layout.width/aspect);
       camera.top=height/2;
       camera.bottom=-height/2;
       camera.left=-height*aspect/2;

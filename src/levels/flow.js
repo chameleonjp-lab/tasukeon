@@ -1,7 +1,6 @@
 import { hasWaterPath } from '../board.js';
 import { at, channelIsOpen, channels, finish, makeStage, puzzle, readChannels, sequence } from './rules.js';
 
-const original = ['.#EDF','AADEF','#FADD','#BDBE','D#BCE','E#CFC','EF.#F'];
 const small = ['.#D','AAD','#FA','#.E','C.B'];
 const mirror = rows=>rows.map(row=>[...row].reverse().join(''));
 const snowPads = ['ADC','BAA','CBD','ADC'];
@@ -14,12 +13,13 @@ const lightRoute = [path('mirror',[3,0],[1,2])];
 export const flowLevels = [
   channels({
     id:'02',title:'二股の噴水',place:'石造りの噴水庭',turns:8,
-    desc:'「入」から右下の「出」まで穴でつなごう。分岐の右側は3手目に開く。',
-    win:'噴水が右の大桶へ流れ、小さな水受けはあふれずに済んだ！',
-    boards:[{x:0,rows:original.map((row,y)=>(y===0?'..':'.#')+row)}],
-    waters:[path('right',[2,0],[4,6])],when:g=>g.turn>=3,
-    hint:g=>g.turn<3?'右の分岐は3手目に開く':'右下の貯水桶へつなごう',
-    world:{theme:'garden',hazard:'water',props:[['fork','right'],['vat','right']]},
+    desc:'左右で「入」から「出」へ水路を作ろう。右側は石の間に上下2つの詰まりがあるよ。',
+    win:'左右の桶に水が分かれて、噴水の水が引いた！',
+    boards:[{rows:['#.#','ADA','DCD','#.#','#.#','#.#','#.#']},
+      {x:4,rows:['#.#','BCE','EED','#.#','FCC','CAD','#.#']}],
+    waters:[path('left',[1,0],[1,6]),path('right',[1,0],[1,6],1)],
+    hint:g=>`水路　左 ${g.state.values.left?'開通':'未開通'} ／ 右 ${g.state.values.right?'開通':'未開通'}`,
+    world:{theme:'garden',hazard:'water',props:[['vat','left'],['fork','left'],['vat','right']]},
   }),
   sequence({
     id:'03',title:'砂が積もる鐘楼',place:'砂時計の鐘楼',turns:7,
@@ -73,7 +73,7 @@ export const flowLevels = [
     id:'06',title:'泡が詰まる丸窓',place:'潜水室の丸窓',limit:46_000,
     desc:'左右どちらかの「入」と「出」を穴でつなぐ。下の盤面で「圧」を逃がしてから「窓」を開けよう。',
     boards:[{x:0,rows:small.map((row,y)=>row+(y===1||y===2?'--':'##')+mirror(small)[y])},puzzle(606,5,3,{x:1,y:5})],
-    waters:foamRoutes,
+    waters:foamRoutes,any:true,
     controls:[at('pressure','圧',1,1,1),at('window','窓',3,1,1)],
     steps:[{keys:['left','right'],hint:'左右どちらかの排気路をつなごう'},'pressure','window'],
     beforeHand(g,fire) {
@@ -87,8 +87,8 @@ export const flowLevels = [
     id:'07',title:'木の実がふさぐ小道',place:'果樹林の風の坂',turns:7,
     desc:'斜面に沿って「入」と左下の「出」を穴で結び、木の実を網へ流す。',
     win:'木の実が網へ入り、森の小道が通れるようになった！',
-    boards:[{x:0,rows:mirror(original).map((r,y)=>y===6?'..'+r.slice(2):r)}],
-    waters:[path('net',[4,0],[0,6])],
+    boards:[{rows:['####.##','###FCA#','##AFCF#','###.###','#CBB###','#BAE###','##.####','DCD####','.DE####']}],
+    waters:[path('net',[4,0],[0,8])],
     world:{theme:'forest',hazard:'nuts',props:[['slope','net'],['net','net']]},
   }),
   sequence({
@@ -107,10 +107,11 @@ export const flowLevels = [
   }),
   channels({
     id:'09',title:'膨らむつる植物',place:'古い格子の庭',turns:7,
-    desc:'「入」と右下の格子「出」を穴で結ぼう。上にある芽へ道をつなげると、足場へ伸びてくる。',
+    desc:'「入」と右下の格子「出」を穴で結ぼう。「芽」につながると3手目でつるが足場に届く。',
     win:'つるが格子に巻き付き、出口をふさいでいた枝が引かれた！',
-    boards:[{x:0,rows:['#.#EDF','BAADEF','##FADD','##BDBE','#D#BCE','#E#CFC','#EF.#F']}],
-    waters:[path('trellis',[1,0],[3,6])],
+    boards:[{rows:['#.#CFE','BAAEFD','DFCAEB','##.###','#BBFCA','#DCBAE','###.##','##EECD','##FD.E']}],
+    controls:[at('bud','芽',0,1)],
+    waters:[path('trellis',[1,0],[4,8])],
     onChannel(g) {
       if (hasWaterPath(g.boards[0].cells,{x:1,y:0},{x:0,y:1}) && !g.state.values.trellis) {
         g.state.values.sprout=(g.state.values.sprout ?? 0)+1;
@@ -120,7 +121,7 @@ export const flowLevels = [
         }
       }
     },
-    hint:g=>g.state.values.sprout ? `足場側のつる ${g.state.values.sprout}/3・格子へ急げ` : '上の芽を残して格子へ',
+    hint:g=>g.state.values.sprout ? `足場側のつる ${g.state.values.sprout}/3・格子へ急げ` : '「芽」を残して「出」へ',
     world:{theme:'forest',hazard:'vine',props:[['plant','trellis'],['lattice','trellis']]},
   }),
   makeStage({

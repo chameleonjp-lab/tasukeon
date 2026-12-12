@@ -10,6 +10,8 @@ export function createAudio(makeContext=audioContext) {
   let context, master, musicBus, effectBus, noise;
   let enabled=true, score=null, timer=null, beatAt=null, step=0, pressure=0, resuming=false;
   let pending=[];
+  let musicLevel=.33, effectLevel=.61;
+  let duck;
   const playing=new Set();
   const lastEffect=new Map();
 
@@ -19,9 +21,13 @@ export function createAudio(makeContext=audioContext) {
     musicBus=context.createGain();
     effectBus=context.createGain();
     master.gain.value=.73;
-    musicBus.gain.value=.33;
-    effectBus.gain.value=.61;
-    musicBus.connect(master);
+    musicBus.gain.value=musicLevel;
+    effectBus.gain.value=effectLevel;
+    // Lower the accompaniment for important cues without overwriting the
+    // player's own music level. A muted channel must stay silent.
+    duck=context.createGain();
+    duck.gain.value=1;
+    musicBus.connect(duck).connect(master);
     effectBus.connect(master);
     const limiter=context.createDynamicsCompressor();
     limiter.threshold.value=-12;
@@ -41,6 +47,7 @@ export function createAudio(makeContext=audioContext) {
   function envelope(param,value,start,attack,end) {
     param.setValueAtTime(silence,start);
     param.exponentialRampToValueAtTime(value,start+attack);
+    param.exponentialRampToValueAtTime(Math.max(silence,value*.38),start+attack+(end-start-attack)*.28);
     param.exponentialRampToValueAtTime(silence,end);
   }
 
@@ -125,7 +132,7 @@ export function createAudio(makeContext=audioContext) {
   }
 
   function pump() {
-    if(timer!==null || !score || !enabled || context?.state!=='running') return;
+    if(timer!==null || !score || !enabled || !musicLevel || context?.state!=='running') return;
     const now=context.currentTime;
     const unit=beatLength(score);
     // Rebase after an inactive tab without issuing every note that was missed.
@@ -141,10 +148,10 @@ export function createAudio(makeContext=audioContext) {
     },37);
   }
 
-  function play(name,accent=0) {
-    if(!enabled || !context) return;
+  function play(name,accent=0,delay=0) {
+    if(!enabled || !context || (name==='sample'?!musicLevel:!effectLevel)) return;
     if(context.state!=='running'){
-      if(resuming) pending=[...pending.slice(-2),[name,accent]];
+      if(resuming) pending=[...pending.slice(-2),[name,accent,delay]];
       return;
     }
     const now=context.currentTime;
@@ -153,12 +160,12 @@ export function createAudio(makeContext=audioContext) {
     if(now-(lastEffect.get(slot)??-1)<spacing) return;
     if(spacing) lastEffect.set(slot,now);
     const effects=soundEffect(name,accent);
-    for(const event of effects) voice(event,now+.007+event.delay,effectBus);
-    if(name==='clear' || name==='win' || name==='alarm'){
-      const gain=musicBus.gain;
+    for(const event of effects) voice(event,now+.007+event.delay+delay,name==='sample'?musicBus:effectBus);
+    if(['clear','combo','win','alarm'].includes(name)){
+      const gain=duck.gain;
       gain.cancelScheduledValues(now);
-      gain.setTargetAtTime(.16,now,.025);
-      gain.setTargetAtTime(.33,now+.21,.15);
+      gain.setTargetAtTime(.48,now,.025);
+      gain.setTargetAtTime(1,now+.21,.15);
     }
   }
 
@@ -169,11 +176,25 @@ export function createAudio(makeContext=audioContext) {
     }
     const queued=pending;
     pending=[];
-    for(const [name,accent] of queued) play(name,accent);
+    for(const args of queued) play(...args);
     pump();
   }
 
   return {
+    setMix({music,effects}) {
+      const level=n=>Math.max(0,Math.min(100,n))/100;
+      musicLevel=.53*level(music);
+      effectLevel=.76*level(effects);
+      if(!context) return;
+      const now=context.currentTime;
+      for(const [bus,value] of [[musicBus,musicLevel],[effectBus,effectLevel]]) {
+        bus.gain.cancelScheduledValues(now);
+        bus.gain.setTargetAtTime(value,now,.015);
+        if(!value) stopVoices(bus,.018);
+      }
+      if(!musicLevel) stopClock();
+      else pump();
+    },
     unlock() {
       if(!enabled) return;
       try {

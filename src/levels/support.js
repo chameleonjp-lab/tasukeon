@@ -1,4 +1,4 @@
-import { area, at, byColumn, byRow, collect, finish, makeStage, puzzle, sequence } from './rules.js';
+import { area, at, byColumn, byRow, collect, duet, finish, makeStage, puzzle, sequence } from './rules.js';
 
 export const supportLevels = [
   sequence({
@@ -11,20 +11,25 @@ export const supportLevels = [
   }),
   makeStage({
     id:'13',title:'砂袋で水門を守る',place:'川の中の小島',turns:7,
-    desc:'左と右で2回ずつ消して砂袋を積もう。左の波は3手目、右の波は5手目、最後の波は7手目。',
+    desc:'左と右で2回ずつ消して砂袋を積もう。左の波は3手目、右の波は5手目、両方積んだら7手目までに「結」を消そう。',
     boards:[puzzle(1313,6,5)],
-    controls:[area('left','左半分',0,byColumn(0,2)),area('right','右半分',0,byColumn(3,5))],
+    controls:[at('tie','結',3,2),area('left','左半分',0,byColumn(0,2)),area('right','右半分',0,byColumn(3,5))],
     labels:['左3列・左の袋','右3列・右の袋'],
     hand(g,fire) {
-      for(const key of fire) g.state.values[key]=Math.min(2,(g.state.values[key] ?? 0)+1);
+      const v=g.state.values;
+      if (v.left===2 && v.right===2 && fire.has('tie')) {
+        v.tie=1;
+        finish(g,'左右の砂袋を結んで波をしのぎ、救助艇が着いた！');
+      }
+      for(const key of ['left','right']) if(fire.has(key)) v[key]=Math.min(2,(v[key] ?? 0)+1);
     },
     advance(g) {
       const {left=0,right=0}=g.state.values;
       if ((g.turn===3 && left<2) || (g.turn===5 && right<2)) {
         g.end({won:false,reason:'砂袋が足りず、波が小島まで届いた。'});
-      } else if (g.turn===7) finish(g,'3回の波をしのぎ、救助艇が小島に着いた！');
+      }
     },
-    status:(g,clock,p)=>[`砂袋 左 ${g.state.values.left ?? 0}/2　右 ${g.state.values.right ?? 0}/2`,clock,p],
+    status:(g,clock,p)=>[g.state.values.left===2 && g.state.values.right===2?'「結」で左右の袋をつなごう':`砂袋 左 ${g.state.values.left ?? 0}/2　右 ${g.state.values.right ?? 0}/2`,clock,p],
     world:{theme:'harbor',hazard:'wave',props:[['sandbags','left',2],['boat'],['sandbags','right',2]]},
   }),
   sequence({
@@ -38,11 +43,11 @@ export const supportLevels = [
   }),
   sequence({
     id:'15',title:'布で強風を受ける',place:'風の強い屋上',turns:9,
-    desc:'「左柱」と「右柱」を立て、最後に「布」を伸ばして風を止めよう。',
+    desc:'「左柱」と「右柱」を立て、最後に「布」を含めて2種類の絵柄を同時に消そう。',
     win:'布が風を受け止め、屋上の扉へ歩けた！',
     boards:[puzzle(1515,6,4)],
     controls:[at('left','左柱',0,2),at('cloth','布',2,1),at('right','右柱',5,2)],
-    steps:['left','right','cloth'],
+    steps:['left','right',duet('cloth','「布」を含めて2種類同時に消そう')],
     world:{theme:'tower',hazard:'wind',props:[['post','left'],['curtain','cloth'],['post','right']]},
   }),
   collect({
@@ -55,17 +60,22 @@ export const supportLevels = [
     world:{theme:'harbor',hazard:'wave',field:'crossing',props:[['barrels','left',2],['balance'],['barrels','right',2]]},
   }),
   makeStage({
-    id:'17',title:'羊毛で落下を受け止める',place:'ロープウェイの終点',turns:6,
-    desc:'左・中・右の籠へ羊毛を送れる。ゴンドラの真下にある「中」へ3束積んで落下に備えよう。',
+    id:'17',title:'羊毛で落下を受け止める',place:'ロープウェイの終点',turns:9,
+    desc:'中央の2列で3回消して羊毛を積もう。最後に左右の籠を同じ手で消し、ロープを両側から引こう。',
     boards:[puzzle(1717,6,5)],labels:['左籠','中央籠','右籠'],
     controls:[area('left','左',0,byColumn(0,1)),area('middle','中',0,byColumn(2,3)),area('right','右',0,byColumn(4,5))],
-    hand(g,fire) {for(const key of fire) g.state.values[key]=Math.min(3,(g.state.values[key] ?? 0)+1);},
+    hand(g,fire) {
+      if (g.state.values.middle===3 && fire.has('left') && fire.has('right')) {
+        finish(g,'両端のロープが外れ、中央の羊毛が落下を受け止めた！');
+      }
+      for(const key of fire) g.state.values[key]=Math.min(3,(g.state.values[key] ?? 0)+1);
+    },
     advance(g) {
-      if (g.turn!==6) return;
-      if (g.state.values.middle>=3) finish(g,'ゴンドラの底が開き、中央の羊毛が落下を受け止めた！');
+      if (g.turn!==g.stage.turns) return;
+      if (g.state.values.middle>=3) g.end({won:false,reason:'ロープを両側から引くのが間に合わなかった。'});
       else g.end({won:false,reason:'ゴンドラの真下に羊毛が足りなかった。'});
     },
-    status:(g,clock,p)=>[`中央の羊毛 ${g.state.values.middle ?? 0}/3 束`,clock,p],
+    status:(g,clock,p)=>[g.state.values.middle===3?'左と右の籠を同じ手で消そう':`中央の羊毛 ${g.state.values.middle ?? 0}/3 束`,clock,p],
     world:{theme:'mountain',hazard:'wind',field:'gondola',props:[['wool','left',3],['wool','middle',3],['wool','right',3]]},
   }),
   sequence({
@@ -91,12 +101,16 @@ export const supportLevels = [
   }),
   makeStage({
     id:'20',title:'重りをそろえて床を水平にする',place:'凍った天びんの間',turns:10,
-    desc:'中央の「外」で直前の重りを外せる。左右で消した数をそろえ、両方を3以上にしよう。',
+    desc:'中央の「外」で直前の重りを外せる。左右で消した数をそろえ、両方を5以上にしよう。そろえた次の手で「外」を消して固定しよう。',
     boards:[puzzle(2020,9,4)],labels:['左4列・左の皿','中央・外す','右4列・右の皿'],
     controls:[at('undo','外',4,1)],
     initial:()=>({history:[],values:{left:0,right:0}}),
     hand(g,fire,groups) {
       const {values,history}=g.state;
+      if (values.left>=5 && values.left===values.right && fire.has('undo')) {
+        finish(g,'左右の重さをそろえて床を固定できた！');
+        return;
+      }
       if (fire.has('undo') && history.length) values[history.pop()]--;
       for (const {x,y} of groups[0]) {
         if (x===4) continue;
@@ -104,9 +118,8 @@ export const supportLevels = [
         values[key]++;
         history.push(key);
       }
-      if (values.left>=3 && values.left===values.right) finish(g,'左右の重さが同じになり、床が水平に止まった！');
     },
-    status:(g,clock,p)=>[`重り 左 ${g.state.values.left}　右 ${g.state.values.right}`,clock,p],
+    status:(g,clock,p)=>[g.state.values.left>=5 && g.state.values.left===g.state.values.right?'「外」で床を固定しよう':`各5以上　左 ${g.state.values.left}　右 ${g.state.values.right}`,clock,p],
     world:{theme:'snow',hazard:'melt',field:'tilt',props:[['weights','left',8],['balance'],['weights','right',8]]},
   }),
 ];
